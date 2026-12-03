@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getHalls, getSession, getSettings } from "@/lib/data";
+import { getHalls, getRatePlans, getSession, getSettings } from "@/lib/data";
 import { amountInWords, fmtDate, fmtRange, inr } from "@/lib/format";
 import { LABELS, type Booking, type BookingCharge, type BookingFinancials, type Payment } from "@/lib/types";
 import { PrintButton } from "./print-button";
@@ -18,7 +18,10 @@ export default async function PrintPage({ params, searchParams }: { params: Prom
   ]);
   if (!b || !f) notFound();
   const booking = b as Booking, fin = f as BookingFinancials;
-  const hall = halls.find((h) => h.id === booking.hall_id);
+  const plans = await getRatePlans(true);
+  const plan = plans.find((p) => p.id === booking.rate_plan_id);
+  const floorIds = booking.floor_ids?.length ? booking.floor_ids : [booking.hall_id];
+  const hall = { name: floorIds.map((id) => halls.find((h) => h.id === id)?.name).filter(Boolean).join(" + "), name_mr: floorIds.map((id) => halls.find((h) => h.id === id)?.name_mr).filter(Boolean).join(" + ") };
   const pay = payment ? (payments as Payment[] | null)?.find((p) => p.id === Number(payment)) : null;
   if (doc === "receipt" && !pay) notFound();
 
@@ -52,7 +55,8 @@ export default async function PrintPage({ params, searchParams }: { params: Prom
           <Row k="Address / पत्ता" v={booking.address || "—"} span />
           <Row k="Programme / कार्यक्रम" v={booking.programme_type || "—"} />
           <Row k="Member No. / सभासद क्र." v={booking.member_no || "—"} />
-          <Row k="Hall / सभागृह" v={`${hall?.name ?? ""}${hall?.name_mr ? ` (${hall.name_mr})` : ""}`} />
+          <Row k="Hall / सभागृह" v={plan ? `${plan.name}${plan.name_mr ? ` (${plan.name_mr})` : ""}` : `${hall.name}${hall.name_mr ? ` (${hall.name_mr})` : ""}`} />
+          <Row k="Session / वेळ" v={`${LABELS.sessionShort[booking.session ?? "custom"]}${booking.category ? ` · ${LABELS.category[booking.category]}` : ""}`} />
           <Row k="Guests / अंदाजे उपस्थिती" v={booking.expected_guests ?? "—"} />
           <Row k="Date & time / दिनांक व वेळ" v={fmtRange(booking.start_at, booking.end_at)} span />
         </section>

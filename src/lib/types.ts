@@ -4,7 +4,9 @@ export type EnquirySource = "phone" | "walk_in" | "whatsapp" | "website" | "refe
 export type BookingStatus = "tentative" | "confirmed" | "cancelled" | "blocked";
 export type PaymentMode = "cash" | "cheque" | "upi" | "bank_transfer" | "card";
 export type PaymentKind = "advance" | "instalment" | "deposit" | "refund" | "deposit_refund";
-export type ChargeKind = "overtime" | "cleaning" | "equipment" | "catering_royalty" | "other";
+export type ChargeKind = "overtime" | "cleaning" | "equipment" | "catering_royalty" | "ac_extension" | "time_extension" | "other";
+export type BookingSession = "full_day" | "half_morning" | "half_evening" | "custom";
+export type ProgrammeCategory = "wedding" | "other";
 
 export interface Profile {
   id: string;
@@ -25,6 +27,23 @@ export interface Hall {
   base_rate: number;
   deposit_default: number;
   color: string;
+  sort_order: number;
+  active: boolean;
+  code: string | null;
+}
+
+export interface RatePlan {
+  id: number;
+  code: string;
+  name: string;
+  name_mr: string | null;
+  category: ProgrammeCategory | null;
+  floor_codes: string[];
+  is_ac: boolean;
+  full_rate: number;
+  full_deposit: number;
+  half_rate: number | null;
+  half_deposit: number | null;
   sort_order: number;
   active: boolean;
 }
@@ -50,6 +69,8 @@ export interface Enquiry {
   notes: string | null;
   assigned_to: string | null;
   converted_booking_id: number | null;
+  rate_plan_id: number | null;
+  session: BookingSession | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -95,6 +116,10 @@ export interface Booking {
   original_end_at: string | null;
   terms_accepted: boolean;
   notes: string | null;
+  rate_plan_id: number | null;
+  session: BookingSession;
+  category: ProgrammeCategory | null;
+  floor_ids: number[];
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -185,7 +210,10 @@ export const LABELS = {
   bookingStatus: { tentative: "Tentative", confirmed: "Confirmed", cancelled: "Cancelled", blocked: "Blocked" } as Record<BookingStatus, string>,
   paymentMode: { cash: "Cash", cheque: "Cheque", upi: "UPI", bank_transfer: "Bank transfer", card: "Card" } as Record<PaymentMode, string>,
   paymentKind: { advance: "Advance", instalment: "Instalment", deposit: "Security deposit", refund: "Refund", deposit_refund: "Deposit refund" } as Record<PaymentKind, string>,
-  chargeKind: { overtime: "Overtime", cleaning: "Cleaning", equipment: "Equipment", catering_royalty: "Catering royalty", other: "Other" } as Record<ChargeKind, string>,
+  chargeKind: { overtime: "Overtime", ac_extension: "AC extension (per hour)", time_extension: "Time extension (per hour)", cleaning: "Cleaning", equipment: "Equipment", catering_royalty: "Catering royalty", other: "Other" } as Record<ChargeKind, string>,
+  session: { full_day: "Full day (7 am – 7 pm)", half_morning: "Half day – morning (7 am – 2 pm)", half_evening: "Half day – evening (3:30 – 9:30 pm)", custom: "Custom timing" } as Record<BookingSession, string>,
+  sessionShort: { full_day: "Full day", half_morning: "Half day (morning)", half_evening: "Half day (evening)", custom: "Custom" } as Record<BookingSession, string>,
+  category: { wedding: "Wedding / Munj (मंगलकार्य)", other: "Other programme (इतर कार्यक्रम)" } as Record<ProgrammeCategory, string>,
   role: { admin: "Administrator", accounts: "Accounts", staff: "Staff" } as Record<UserRole, string>,
 };
 
@@ -203,3 +231,18 @@ export const PROGRAMME_TYPES = [
   "Religious programme", "Satyanarayan pooja", "Haldi / Mehendi", "Anniversary", "Corporate / Seminar",
   "School / College event", "Exhibition", "Garba / Cultural", "Condolence meet", "Other",
 ];
+
+export const SESSION_TIMES: Record<Exclude<BookingSession, "custom">, { start: string; end: string }> = {
+  full_day: { start: "07:00", end: "19:00" },
+  half_morning: { start: "07:00", end: "14:00" },
+  half_evening: { start: "15:30", end: "21:30" },
+};
+
+/** Plans a programme category may use: its own packages plus the single-floor plans. */
+export function plansFor(plans: RatePlan[], category: ProgrammeCategory | null) {
+  return plans.filter((p) => p.active && (p.category === null || p.category === category));
+}
+
+export function floorNames(halls: Hall[], ids: number[]) {
+  return ids.map((id) => halls.find((h) => h.id === id)?.name ?? "").filter(Boolean).join(" + ");
+}

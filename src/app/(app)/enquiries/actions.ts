@@ -104,18 +104,24 @@ export async function reopenEnquiry(id: number) {
 }
 
 export async function convertEnquiry(id: number, _p: ActionState, fd: FormData): Promise<ActionState> {
-  const hall = Number(fd.get("hall_id"));
+  const hall = Number(fd.get("hall_id")) || null;
+  const plan = Number(fd.get("rate_plan_id")) || null;
+  const session = str(fd.get("session")) || "custom";
+  const category = opt(fd.get("category"));
   const date = str(fd.get("date")), start = str(fd.get("start_time")), end = str(fd.get("end_time"));
   const charges = Number(fd.get("hall_charges") || 0), deposit = Number(fd.get("deposit_amount") || 0);
   const status = str(fd.get("status")) === "confirmed" ? "confirmed" : "tentative";
-  if (!hall || !date || !start || !end) return { error: "Hall, date, start and end time are required." };
+  if ((!hall && !plan) || !date || !start || !end) return { error: "Package (or floor), date, start and end time are required." };
   const startAt = toISO(date, start), endAt = toISO(date, end);
   if (endAt <= startAt) return { error: "End time must be after start time." };
   const { supabase } = await getSession();
   const { data, error } = await supabase.rpc("convert_enquiry", {
     p_enquiry_id: id, p_hall_id: hall, p_start_at: startAt, p_end_at: endAt, p_hall_charges: charges, p_deposit: deposit, p_status: status,
+    p_rate_plan_id: plan, p_session: session, p_category: category,
   });
   if (error) return { error: friendlyDbError(error.message) };
+  const hold = str(fd.get("tentative_expires_at"));
+  if (status === "tentative" && hold) await supabase.from("bookings").update({ tentative_expires_at: new Date(hold).toISOString() }).eq("id", data);
   revalidatePath("/enquiries");
   revalidatePath("/bookings");
   revalidatePath("/calendar");

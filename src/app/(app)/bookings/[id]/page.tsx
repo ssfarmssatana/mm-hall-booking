@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Printer } from "lucide-react";
-import { getHalls, getProfiles, getSession, getSettings, can } from "@/lib/data";
+import { getHalls, getProfiles, getRatePlans, getSession, getSettings, can } from "@/lib/data";
 import { fmtDate, fmtDateTime, fmtRange, inr, todayISO } from "@/lib/format";
-import { LABELS, type AuditEntry, type Booking, type BookingCharge, type BookingFinancials, type Payment, type PaymentDue } from "@/lib/types";
+import { LABELS, floorNames, type AuditEntry, type Booking, type BookingCharge, type BookingFinancials, type Payment, type PaymentDue } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -23,10 +23,12 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
     supabase.from("payment_dues").select("*").eq("booking_id", bid).order("due_date"),
     getHalls(true), getProfiles(), getSettings(),
   ]);
+  const plans = await getRatePlans(true);
   if (!b) notFound();
   const booking = b as Booking;
   const fin = f as BookingFinancials | null;
   const hall = halls.find((h) => h.id === booking.hall_id);
+  const plan = plans.find((p) => p.id === booking.rate_plan_id);
   const isAccounts = can(profile, "accounts");
   const who = (uid: string | null) => profiles.find((p) => p.id === uid)?.full_name ?? "—";
 
@@ -44,7 +46,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
         <BookingStatusBadge status={booking.status} />
         <Button asChild variant="secondary" size="sm"><Link href={`/print/${bid}?doc=confirmation`} target="_blank"><Printer /> Confirmation</Link></Button>
         <Button asChild variant="secondary" size="sm"><Link href={`/print/${bid}?doc=quotation`} target="_blank"><Printer /> Quotation</Link></Button>
-        <BookingActions booking={booking} halls={halls.filter((h) => h.active)} gstRate={Number(settings.gst_rate ?? 18)} canAccounts={isAccounts} />
+        <BookingActions booking={booking} halls={halls.filter((h) => h.active)} plans={plans.filter((p) => p.active)} gstRate={Number(settings.gst_rate ?? 18)} canAccounts={isAccounts} />
       </PageHeader>
 
       {booking.status === "tentative" && (
@@ -70,7 +72,9 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
           <CardContent className="p-0">
             <dl className="divide-y divide-line text-sm">
               {([
-                ["Hall", `${hall?.name ?? "—"}${hall?.is_ac && !/\bAC\b/i.test(hall.name) ? " (AC)" : ""}`],
+                ["Package", plan ? `${plan.name}${booking.category ? ` · ${LABELS.category[booking.category].split(" (")[0]}` : ""}` : "Custom"],
+                ["Floors", floorNames(halls, booking.floor_ids?.length ? booking.floor_ids : [booking.hall_id]) || hall?.name || "—"],
+                ["Session", LABELS.sessionShort[booking.session ?? "custom"]],
                 ["When", fmtRange(booking.start_at, booking.end_at)],
                 ["Buffer", `${booking.buffer_minutes} min before & after`],
                 ["Programme", booking.programme_type || "—"],
@@ -89,7 +93,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>Amount</CardTitle><ChargeActions bookingId={bid} charges={(charges ?? []) as BookingCharge[]} canDelete={isAccounts} /></CardHeader>
+          <CardHeader><CardTitle>Amount</CardTitle><ChargeActions bookingId={bid} charges={(charges ?? []) as BookingCharge[]} canDelete={isAccounts} acRate={Number(settings.ac_extension_rate ?? 2500)} timeRate={Number(settings.time_extension_rate ?? 3000)} /></CardHeader>
           <CardContent className="p-0">
             <dl className="divide-y divide-line text-sm">
               <Row k="Hall charges" v={inr(booking.hall_charges)} />
@@ -133,7 +137,7 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
       </div>
 
       <Card className="mt-4">
-        <CardHeader><CardTitle>Payments received</CardTitle><PaymentActions bookingId={bid} canEdit={isAccounts && booking.status !== "blocked"} suggestedAmount={Math.max(0, Number(fin?.balance ?? 0))} depositDue={Math.max(0, booking.deposit_amount - Number(fin?.deposit_received ?? 0))} /></CardHeader>
+        <CardHeader><CardTitle>Payments received</CardTitle><PaymentActions booking={booking} canEdit={isAccounts && booking.status !== "blocked"} suggestedAmount={Math.max(0, Number(fin?.balance ?? 0))} depositDue={Math.max(0, booking.deposit_amount - Number(fin?.deposit_received ?? 0))} /></CardHeader>
         <CardContent className="p-0">
           <Table>
             <THead><TR><TH>Receipt</TH><TH>Date</TH><TH>Type</TH><TH>Mode · Reference</TH><TH className="text-right">Amount</TH><TH className="hidden md:table-cell">By</TH><TH></TH></TR></THead>

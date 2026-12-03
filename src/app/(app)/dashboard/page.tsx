@@ -30,7 +30,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     supabase.rpc("dashboard_stats", { p_from: from, p_to: to, p_hall: hall ? Number(hall) : null, p_basis: basis }),
     supabase.from("enquiries").select("id,enquiry_no,customer_name,mobile,next_follow_up,programme_type,event_date").in("status", ["new", "follow_up"]).lte("next_follow_up", today).order("next_follow_up").limit(10),
     supabase.from("bookings").select("id,booking_no,customer_name,tentative_expires_at,start_at").eq("status", "tentative").order("tentative_expires_at").limit(8),
-    supabase.from("bookings").select("id,booking_no,customer_name,start_at,end_at,status,programme_type,hall_id").in("status", ["confirmed", "tentative"]).gte("end_at", new Date().toISOString()).order("start_at").limit(8),
+    supabase.from("bookings").select("id,booking_no,customer_name,start_at,end_at,status,programme_type,hall_id,floor_ids").in("status", ["confirmed", "tentative"]).gte("end_at", new Date().toISOString()).order("start_at").limit(8),
     supabase.from("payment_dues").select("id,booking_id,due_date,amount,bookings(booking_no,customer_name)").eq("settled", false).lte("due_date", today).order("due_date").limit(8),
     supabase.rpc("monthly_report", { p_from: sixMonthsAgo, p_to: today, p_hall: hall ? Number(hall) : null }),
   ]);
@@ -149,7 +149,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                   <Link href={`/bookings/${b.id}`} className="flex items-center gap-3 px-4 py-2.5 hover:bg-surface-2">
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium">{b.customer_name} <span className="text-muted">· {b.programme_type || "—"}</span></div>
-                      <div className="truncate text-xs text-muted">{fmtRange(b.start_at, b.end_at)} · {hallName(b.hall_id)}</div>
+                      <div className="truncate text-xs text-muted">{fmtRange(b.start_at, b.end_at)} · {(b.floor_ids?.length ? b.floor_ids : [b.hall_id]).map((id: number) => hallName(id)).join(" + ")}</div>
                     </div>
                     <BookingStatusBadge status={b.status} />
                   </Link>

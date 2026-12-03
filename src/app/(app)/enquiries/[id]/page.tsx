@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getHalls, getProfiles, getSession, getSettings } from "@/lib/data";
+import { getHalls, getProfiles, getRatePlans, getSession, getSettings } from "@/lib/data";
 import { fmtDate, fmtDateTime, inr, todayISO } from "@/lib/format";
 import { LABELS, type Enquiry, type EnquiryFollowup } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
@@ -16,6 +16,7 @@ export default async function EnquiryDetail({ params }: { params: Promise<{ id: 
     supabase.from("enquiry_followups").select("*").eq("enquiry_id", Number(id)).order("created_at", { ascending: false }),
     getHalls(), getProfiles(), getSettings(),
   ]);
+  const plans = await getRatePlans();
   if (!e) notFound();
   const enq = e as Enquiry;
   const hall = halls.find((h) => h.id === enq.preferred_hall_id);
@@ -39,7 +40,7 @@ export default async function EnquiryDetail({ params }: { params: Promise<{ id: 
     <>
       <PageHeader title={enq.customer_name} subtitle={`Enquiry #${enq.enquiry_no}`}>
         <EnquiryStatusBadge status={enq.status} />
-        <EnquiryDetailActions enquiry={enq} halls={halls} profiles={profiles} gstRate={Number(settings.gst_rate ?? 18)} />
+        <EnquiryDetailActions enquiry={enq} halls={halls} plans={plans} profiles={profiles} gstRate={Number(settings.gst_rate ?? 18)} />
       </PageHeader>
 
       {enq.status === "booked" && enq.converted_booking_id && (

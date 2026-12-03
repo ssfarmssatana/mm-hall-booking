@@ -106,20 +106,20 @@ export async function GET(request: Request) {
   {
     const dateCol = basis === "event_date" ? "start_at" : "booking_date";
     let q = supabase.from("bookings").select("*").gte(dateCol, from).lte(dateCol, basis === "event_date" ? to + "T23:59:59" : to).order("booking_no");
-    if (hall) q = q.eq("hall_id", Number(hall));
+    if (hall) q = q.contains("floor_ids", [Number(hall)]);
     const { data } = await q;
     const ids = (data ?? []).map((b) => b.id);
     const { data: fin } = ids.length ? await supabase.from("booking_financials").select("*").in("booking_id", ids) : { data: [] };
     const fmap = new Map((fin ?? []).map((f) => [f.booking_id, f]));
     const ws = wb.addWorksheet("Bookings");
     title(ws, "Booking register", 18);
-    const cols = ["No.", "Booking date", "Status", "Customer", "Mobile", "Programme", "Hall", "Event start", "Event end", "Guests", "Hall charges", "Extra charges", "Member discount", "GST", "Total payable", "Received", "Balance", "Deposit held"];
+    const cols = ["No.", "Booking date", "Status", "Customer", "Mobile", "Programme", "Floors", "Event start", "Event end", "Guests", "Hall charges", "Extra charges", "Member discount", "GST", "Total payable", "Received", "Balance", "Deposit held"];
     header(ws, 4, cols);
     widths(ws, [7, 12, 11, 28, 13, 20, 22, 18, 18, 8, 13, 13, 14, 12, 14, 13, 13, 13]);
     (data ?? []).forEach((b, i) => {
       const f = fmap.get(b.id) ?? {};
       const row = ws.getRow(5 + i);
-      row.values = [b.booking_no, new Date(b.booking_date), b.status, b.customer_name, b.mobile, b.programme_type, halls.find((h) => h.id === b.hall_id)?.name, new Date(b.start_at), new Date(b.end_at), b.expected_guests, Number(b.hall_charges), Number(f.extra_charges ?? 0), Number(b.member_discount), Number(f.gst_amount ?? 0), Number(f.total_payable ?? 0), Number(f.paid ?? 0), Number(f.balance ?? 0), Number(f.deposit_held ?? 0)];
+      row.values = [b.booking_no, new Date(b.booking_date), b.status, b.customer_name, b.mobile, b.programme_type, ((b.floor_ids as number[] | null)?.length ? (b.floor_ids as number[]) : [b.hall_id]).map((id) => halls.find((h) => h.id === id)?.name).join(" + "), new Date(b.start_at), new Date(b.end_at), b.expected_guests, Number(b.hall_charges), Number(f.extra_charges ?? 0), Number(b.member_discount), Number(f.gst_amount ?? 0), Number(f.total_payable ?? 0), Number(f.paid ?? 0), Number(f.balance ?? 0), Number(f.deposit_held ?? 0)];
       row.getCell(2).numFmt = "dd-mmm-yyyy"; row.getCell(8).numFmt = "dd-mmm-yyyy hh:mm"; row.getCell(9).numFmt = "dd-mmm-yyyy hh:mm";
       [11, 12, 13, 14, 15, 16, 17, 18].forEach((c) => (row.getCell(c).numFmt = INR));
       if (b.status === "cancelled") row.font = { color: { argb: "FF999999" }, strike: false };
@@ -132,7 +132,7 @@ export async function GET(request: Request) {
   // ---- Payments
   {
     let q = supabase.from("payments").select("*, bookings!inner(booking_no, customer_name, hall_id)").gte("paid_on", from).lte("paid_on", to).order("paid_on").order("id");
-    if (hall) q = q.eq("bookings.hall_id", Number(hall));
+    if (hall) q = q.filter("bookings.floor_ids", "cs", `{${Number(hall)}}`);
     const { data } = await q;
     const ws = wb.addWorksheet("Payments");
     title(ws, "Payments received and refunded", 9);

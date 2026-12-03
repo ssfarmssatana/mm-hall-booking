@@ -3,14 +3,21 @@
 import { useActionState, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
-import { PROGRAMME_TYPES, type Booking, type Hall } from "@/lib/types";
+import { PROGRAMME_TYPES, type Booking, type Hall, type RatePlan, type BookingSession } from "@/lib/types";
 import { inr, splitISO, todayISO } from "@/lib/format";
+import { PlanPicker, type PlanChoice } from "@/components/app/plan-picker";
 import { createBooking, updateBooking } from "./actions";
 import type { ActionState } from "../enquiries/actions";
 
-export function BookingForm({ halls, booking, gstRate, canDiscount, prefill, onDone }: {
-  halls: Hall[]; booking?: Booking; gstRate: number; canDiscount: boolean;
-  prefill?: Partial<Booking> & { enquiry_id?: number }; onDone?: () => void;
+function toLocalInput(iso: string) {
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+export function BookingForm({ halls, plans, booking, gstRate, canDiscount, prefill, onDone, holdDays = 3 }: {
+  halls: Hall[]; plans: RatePlan[]; booking?: Booking; gstRate: number; canDiscount: boolean;
+  prefill?: Partial<Booking> & { enquiry_id?: number }; onDone?: () => void; holdDays?: number;
 }) {
   const b = booking;
   const src = b ?? prefill;
@@ -21,22 +28,27 @@ export function BookingForm({ halls, booking, gstRate, canDiscount, prefill, onD
     return r;
   }, null);
 
-  const [hallId, setHallId] = useState<number>(src?.hall_id ?? halls[0]?.id);
-  const hall = halls.find((h) => h.id === hallId);
-  const [charges, setCharges] = useState<number>(src?.hall_charges ?? hall?.base_rate ?? 0);
-  const [discount, setDiscount] = useState<number>(src?.member_discount ?? 0);
-  const [deposit, setDeposit] = useState<number>(src?.deposit_amount ?? hall?.deposit_default ?? 0);
-  const [rate, setRate] = useState<number>(src?.gst_rate ?? gstRate);
+  const [choice, setChoice] = useState<PlanChoice>({ category: src?.category ?? "", planId: src?.rate_plan_id ?? "", session: (src?.session as BookingSession) ?? "full_day", hallId: src?.hall_id ?? halls[0]?.id ?? "" });
+  // Amounts are kept as strings so a phone keyboard can clear the field (no stuck "0").
+  const [charges, setCharges] = useState<string>(src?.hall_charges != null ? String(src.hall_charges) : "");
+  const [discount, setDiscount] = useState<string>(src?.member_discount ? String(src.member_discount) : "");
+  const [deposit, setDeposit] = useState<string>(src?.deposit_amount != null ? String(src.deposit_amount) : "");
+  const [rate, setRate] = useState<string>(String(src?.gst_rate ?? gstRate));
+  const [status, setStatus] = useState<string>(b?.status ?? prefill?.status ?? "tentative");
+  const [holdDefault] = useState(() => b?.tentative_expires_at ? toLocalInput(b.tentative_expires_at) : toLocalInput(new Date(Date.now() + holdDays * 86400e3).toISOString()));
   const start = b ? splitISO(b.start_at) : prefill?.start_at ? splitISO(prefill.start_at) : { date: "", time: "09:00" };
   const end = b ? splitISO(b.end_at) : prefill?.end_at ? splitISO(prefill.end_at) : { date: "", time: "14:00" };
   const [startDate, setStartDate] = useState(start.date);
+  const [startTime, setStartTime] = useState(start.time);
+  const [endTime, setEndTime] = useState(end.time);
   const [multiDay, setMultiDay] = useState(start.date !== end.date && !!end.date);
 
   const calc = useMemo(() => {
-    const taxable = Math.max(0, charges - discount);
-    const gst = Math.round(taxable * rate) / 100;
-    return { taxable, gst, total: taxable + gst, half: gst / 2 };
-  }, [charges, discount, rate]);
+    const c = Number(charges) || 0, d = Number(discount) || 0, r = Number(rate) || 0;
+    const taxable = Math.max(0, c - d);
+    const gst = Math.round(taxable * r) / 100;
+    return { taxable, gst, total: taxable + gst, half: gst / 2, deposit: Number(deposit) || 0 };
+  }, [charges, discount, rate, deposit]);
 
   return (
     <form action={formAction} className="space-y-5">
@@ -59,15 +71,16 @@ export function BookingForm({ halls, booking, gstRate, canDiscount, prefill, onD
             <Input name="programme_type" list="programme-types" defaultValue={src?.programme_type ?? ""} />
             <datalist id="programme-types">{PROGRAMME_TYPES.map((p) => <option key={p} value={p} />)}</datalist>
           </Field>
-          <Field label="Hall" required>
-            <Select name="hall_id" value={hallId} onChange={(e) => { const h = halls.find((x) => x.id === Number(e.target.value)); setHallId(Number(e.target.value)); if (h && !b) { setCharges(h.base_rate); setDeposit(h.deposit_default); } }} required>
-              {halls.map((h) => <option key={h.id} value={h.id}>{h.name}{h.is_ac ? " · AC" : ""}</option>)}
-            </Select>
-          </Field>
+          <PlanPicker plans={plans} halls={halls} value={choice} onChange={(next, d) => {
+            setChoice(next);
+            if (d.rate != null) setCharges(String(d.rate));
+            if (d.deposit != null) setDeposit(String(d.deposit));
+            if (d.times) { setStartTime(d.times.start); setEndTime(d.times.end); }
+          }} />
           <Field label="Event date" required><Input name="date" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required /></Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="From" required><Input name="start_time" type="time" defaultValue={start.time} required /></Field>
-            <Field label="To" required><Input name="end_time" type="time" defaultValue={end.time} required /></Field>
+            <Field label="From" required><Input name="start_time" type="time" value={startTime} onChange={(e) => setStartTime(e.target.value)} required /></Field>
+            <Field label="To" required><Input name="end_time" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required /></Field>
           </div>
           <label className="flex items-center gap-2 text-sm sm:col-span-2">
             <input type="checkbox" checked={multiDay} onChange={(e) => setMultiDay(e.target.checked)} /> Ends on a different day
@@ -77,11 +90,16 @@ export function BookingForm({ halls, booking, gstRate, canDiscount, prefill, onD
           <Field label="Booking date (register entry)"><Input name="booking_date" type="date" defaultValue={b?.booking_date ?? todayISO()} /></Field>
           {!b && (
             <Field label="Status">
-              <Select name="status" defaultValue={prefill?.status ?? "tentative"}>
+              <Select name="status" value={status} onChange={(e) => setStatus(e.target.value)}>
                 <option value="tentative">Tentative hold</option>
                 <option value="confirmed">Confirmed</option>
                 <option value="blocked">Blocked (maintenance / Mandal use)</option>
               </Select>
+            </Field>
+          )}
+          {status === "tentative" && (
+            <Field label="Hold until (then the slot is released)" hint="Set per booking – e.g. the date the customer promised to confirm">
+              <Input name="tentative_expires_at" type="datetime-local" defaultValue={holdDefault} />
             </Field>
           )}
         </div>
@@ -90,18 +108,18 @@ export function BookingForm({ halls, booking, gstRate, canDiscount, prefill, onD
       <section className="rounded-lg border border-line bg-surface p-4">
         <h3 className="mb-3 text-sm font-semibold">Charges · रक्कम</h3>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Hall charges (₹)" required><Input name="hall_charges" type="number" min={0} value={charges} onChange={(e) => setCharges(Number(e.target.value))} required /></Field>
+          <Field label="Hall charges (₹)" required><Input name="hall_charges" type="number" min={0} inputMode="numeric" placeholder="0" value={charges} onChange={(e) => setCharges(e.target.value)} required /></Field>
           <Field label="Member discount (₹) · सभासद सवलत" hint={canDiscount ? undefined : "Only accounts/admin can apply a discount"}>
-            <Input name="member_discount" type="number" min={0} value={discount} onChange={(e) => setDiscount(Number(e.target.value))} disabled={!canDiscount} />
+            <Input name="member_discount" type="number" min={0} inputMode="numeric" placeholder="0" value={discount} onChange={(e) => setDiscount(e.target.value)} disabled={!canDiscount} />
           </Field>
-          <Field label="GST rate (%)"><Input name="gst_rate" type="number" min={0} step="0.01" value={rate} onChange={(e) => setRate(Number(e.target.value))} /></Field>
-          <Field label="Refundable security deposit (₹) · अनामत रक्कम"><Input name="deposit_amount" type="number" min={0} value={deposit} onChange={(e) => setDeposit(Number(e.target.value))} /></Field>
+          <Field label="GST rate (%)"><Input name="gst_rate" type="number" min={0} step="0.01" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} /></Field>
+          <Field label="Refundable security deposit (₹) · अनामत रक्कम" hint={multiDay ? "Rule: up to 3 consecutive days – one day's deposit; more than 3 days – two days' deposit" : undefined}><Input name="deposit_amount" type="number" min={0} inputMode="numeric" placeholder="0" value={deposit} onChange={(e) => setDeposit(e.target.value)} /></Field>
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-1 rounded-md bg-surface-2 p-3 text-sm sm:grid-cols-4">
           <dt className="text-muted">Taxable</dt><dd className="num text-right sm:text-left">{inr(calc.taxable)}</dd>
-          <dt className="text-muted">CGST {rate / 2}% + SGST {rate / 2}%</dt><dd className="num text-right sm:text-left">{inr(calc.half, { decimals: true })} + {inr(calc.half, { decimals: true })}</dd>
+          <dt className="text-muted">CGST {(Number(rate) || 0) / 2}% + SGST {(Number(rate) || 0) / 2}%</dt><dd className="num text-right sm:text-left">{inr(calc.half, { decimals: true })} + {inr(calc.half, { decimals: true })}</dd>
           <dt className="text-muted">Total with GST</dt><dd className="num text-right font-semibold sm:text-left">{inr(calc.total)}</dd>
-          <dt className="text-muted">Deposit (separate)</dt><dd className="num text-right sm:text-left">{inr(deposit)}</dd>
+          <dt className="text-muted">Deposit (separate)</dt><dd className="num text-right sm:text-left">{inr(calc.deposit)}</dd>
         </dl>
       </section>
 

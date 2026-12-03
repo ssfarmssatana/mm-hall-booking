@@ -15,8 +15,13 @@ export function Field({ label, hint, required, className, children }: { label: s
   );
 }
 
-export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(({ className, ...props }, ref) => (
-  <input ref={ref} className={cn("field", className)} {...props} />
+export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(({ className, onFocus, ...props }, ref) => (
+  <input
+    ref={ref}
+    className={cn("field", className)}
+    onFocus={(e) => { if (props.type === "number") e.currentTarget.select(); onFocus?.(e); }}
+    {...props}
+  />
 ));
 Input.displayName = "Input";
 

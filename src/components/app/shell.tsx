@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, CalendarDays, FileBarChart2, LayoutDashboard, LogOut, PhoneCall, Settings, BookMarked, IndianRupee, Users, DatabaseBackup, Menu } from "lucide-react";
+import { Bell, CalendarDays, FileBarChart2, LayoutDashboard, LogOut, PhoneCall, Settings, BookMarked, IndianRupee, Users, DatabaseBackup, Menu, Tags } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Profile } from "@/lib/types";
 import type { Notification } from "@/lib/data";
@@ -17,6 +17,7 @@ const NAV = [
   { href: "/bookings", label: "Bookings", icon: BookMarked },
   { href: "/payments", label: "Payments", icon: IndianRupee, roles: ["admin", "accounts"] },
   { href: "/reports", label: "Reports", icon: FileBarChart2 },
+  { href: "/rates", label: "Rate card", icon: Tags },
   { href: "/users", label: "Users", icon: Users, roles: ["admin"] },
   { href: "/backup", label: "Backup", icon: DatabaseBackup, roles: ["admin"] },
   { href: "/settings", label: "Settings", icon: Settings, roles: ["admin"] },

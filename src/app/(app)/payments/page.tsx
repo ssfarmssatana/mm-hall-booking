@@ -9,6 +9,7 @@ import { RangeFilters } from "@/components/app/filters";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { RecordPaymentButton } from "./record-payment-button";
 
 export const metadata = { title: "Payments" };
 
@@ -23,15 +24,17 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   const hall = sp.hall || "";
 
   let pq = supabase.from("payments").select("*, bookings!inner(id, booking_no, customer_name, hall_id)").gte("paid_on", from).lte("paid_on", to).order("paid_on", { ascending: false }).order("id", { ascending: false });
-  if (hall) pq = pq.eq("bookings.hall_id", Number(hall));
+  if (hall) pq = pq.filter("bookings.floor_ids", "cs", `{${Number(hall)}}`);
   const [{ data: payments }, { data: open }] = await Promise.all([
     pq,
-    supabase.from("bookings").select("id, booking_no, customer_name, hall_id, start_at, status").in("status", ["confirmed", "tentative"]).order("start_at"),
+    supabase.from("bookings").select("id, booking_no, customer_name, hall_id, floor_ids, start_at, status").in("status", ["confirmed", "tentative"]).order("start_at"),
   ]);
-  const openIds = (open ?? []).filter((b) => !hall || b.hall_id === Number(hall)).map((b) => b.id);
-  const { data: fins } = openIds.length ? await supabase.from("booking_financials").select("*").in("booking_id", openIds).gt("balance", 0) : { data: [] };
-  const finMap = new Map((fins ?? []).map((f) => [f.booking_id, f as BookingFinancials]));
+  const openIds = (open ?? []).filter((b) => !hall || ((b.floor_ids as number[] | null)?.length ? (b.floor_ids as number[]) : [b.hall_id]).includes(Number(hall))).map((b) => b.id);
+  const { data: fins } = openIds.length ? await supabase.from("booking_financials").select("*").in("booking_id", openIds) : { data: [] };
+  const allFin = new Map((fins ?? []).map((f) => [f.booking_id, f as BookingFinancials]));
+  const finMap = new Map([...allFin].filter(([, f]) => Number(f.balance) > 0));
   const outstanding = (open ?? []).filter((b) => finMap.has(b.id));
+  const targets = (open ?? []).filter((b) => allFin.has(b.id)).map((b) => { const f = allFin.get(b.id)!; return { id: b.id, booking_no: b.booking_no, customer_name: b.customer_name, status: b.status, balance: Math.max(0, Number(f.balance)), depositDue: Math.max(0, Number(f.deposit_amount) - Number(f.deposit_received)) }; }).sort((a, b) => b.balance - a.balance);
 
   const byMode: Record<string, number> = {};
   let received = 0, refunded = 0, deposits = 0, depRefund = 0;
@@ -48,6 +51,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader title="Payments" subtitle="Collections, refunds and what is still due.">
         <Button asChild variant="secondary"><a href={`/api/export?type=payments&${qs}`}><Download /> Export CSV</a></Button>
+        <RecordPaymentButton targets={targets} />
       </PageHeader>
       <RangeFilters halls={halls} from={from} to={to} hall={hall} showBasis={false} />
 

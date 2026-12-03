@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { Hall, Profile, Settings } from "@/lib/types";
+import type { Hall, Profile, RatePlan, Settings } from "@/lib/types";
 import { todayISO } from "@/lib/format";
 
 /** Current user + profile, cached per request. Redirects to /login if missing. */
@@ -23,6 +23,14 @@ export const getHalls = cache(async (includeInactive = false) => {
   if (!includeInactive) q = q.eq("active", true);
   const { data } = await q;
   return (data ?? []) as Hall[];
+});
+
+export const getRatePlans = cache(async (includeInactive = false) => {
+  const { supabase } = await getSession();
+  let q = supabase.from("rate_plans").select("*").order("sort_order").order("id");
+  if (!includeInactive) q = q.eq("active", true);
+  const { data } = await q;
+  return (data ?? []) as RatePlan[];
 });
 
 export const getSettings = cache(async (): Promise<Settings> => {

@@ -7,10 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
-import { LABELS, type Booking, type BookingCharge, type Hall, type PaymentDue } from "@/lib/types";
-import { inr, splitISO, todayISO } from "@/lib/format";
+import { LABELS, type Booking, type BookingCharge, type Hall, type PaymentDue, type RatePlan } from "@/lib/types";
+import { inr, splitISO } from "@/lib/format";
 import { BookingForm } from "../booking-form";
-import { addCharge, addDue, addPayment, cancelBooking, deleteCharge, deleteDue, extendHold, rescheduleBooking, setBookingStatus, toggleDue } from "../actions";
+import { PaymentForm } from "@/components/app/payment-form";
+import { addCharge, addDue, cancelBooking, deleteCharge, deleteDue, extendHold, rescheduleBooking, setBookingStatus, toggleDue } from "../actions";
 import type { ActionState } from "../../enquiries/actions";
 
 function useFormAction(fn: (p: ActionState, fd: FormData) => Promise<ActionState>, onOk: () => void) {
@@ -21,10 +22,11 @@ function useFormAction(fn: (p: ActionState, fd: FormData) => Promise<ActionState
   }, null);
 }
 
-export function BookingActions({ booking, halls, gstRate, canAccounts }: { booking: Booking; halls: Hall[]; gstRate: number; canAccounts: boolean }) {
+export function BookingActions({ booking, halls, plans, gstRate, canAccounts }: { booking: Booking; halls: Hall[]; plans: RatePlan[]; gstRate: number; canAccounts: boolean }) {
   const [edit, setEdit] = useState(false);
   const [cancel, setCancel] = useState(false);
   const [resch, setResch] = useState(false);
+  const [hold, setHold] = useState(false);
   const [pending, start] = useTransition();
   const run = (fn: () => Promise<ActionState>) => start(async () => { const r = await fn(); if (r?.error) toast.error(r.error); else toast.success("Updated"); });
   const live = booking.status !== "cancelled";
@@ -39,7 +41,7 @@ export function BookingActions({ booking, halls, gstRate, canAccounts }: { booki
         <DropdownMenuContent align="end">
           {live && <DropdownMenuItem onSelect={() => setEdit(true)}><Pencil /> Edit booking</DropdownMenuItem>}
           {live && <DropdownMenuItem onSelect={() => setResch(true)}><CalendarClock /> Reschedule</DropdownMenuItem>}
-          {booking.status === "tentative" && <DropdownMenuItem onSelect={() => run(() => extendHold(booking.id, 3))}><Clock /> Extend hold by 3 days</DropdownMenuItem>}
+          {booking.status === "tentative" && <DropdownMenuItem onSelect={() => setHold(true)}><Clock /> Change hold expiry</DropdownMenuItem>}
           {booking.status === "confirmed" && canAccounts && <DropdownMenuItem onSelect={() => run(() => setBookingStatus(booking.id, "tentative"))}><Clock /> Revert to tentative</DropdownMenuItem>}
           {live && canAccounts && <><DropdownMenuSeparator /><DropdownMenuItem className="text-danger" onSelect={() => setCancel(true)}><XCircle /> Cancel booking</DropdownMenuItem></>}
           {!live && canAccounts && <DropdownMenuItem onSelect={() => run(() => setBookingStatus(booking.id, "tentative"))}>Restore as tentative</DropdownMenuItem>}
@@ -48,12 +50,17 @@ export function BookingActions({ booking, halls, gstRate, canAccounts }: { booki
 
       <Dialog open={edit} onOpenChange={setEdit}>
         <DialogContent title={`Edit booking #${booking.booking_no}`} className="max-w-3xl">
-          <BookingForm halls={halls} booking={booking} gstRate={gstRate} canDiscount={canAccounts} onDone={() => setEdit(false)} />
+          <BookingForm halls={halls} plans={plans} booking={booking} gstRate={gstRate} canDiscount={canAccounts} onDone={() => setEdit(false)} />
         </DialogContent>
       </Dialog>
       <Dialog open={cancel} onOpenChange={setCancel}>
         <DialogContent title="Cancel booking" description="The record is kept; the hall slot is released.">
           <CancelForm id={booking.id} onDone={() => setCancel(false)} />
+        </DialogContent>
+      </Dialog>
+      <Dialog open={hold} onOpenChange={setHold}>
+        <DialogContent title="Hold until" description="The slot stays blocked until this date and time, then shows as expired.">
+          <HoldForm booking={booking} onDone={() => setHold(false)} />
         </DialogContent>
       </Dialog>
       <Dialog open={resch} onOpenChange={setResch}>
@@ -62,6 +69,22 @@ export function BookingActions({ booking, halls, gstRate, canAccounts }: { booki
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+function HoldForm({ booking, onDone }: { booking: Booking; onDone: () => void }) {
+  const [pending, start] = useTransition();
+  const p = (n: number) => String(n).padStart(2, "0");
+  const [value, setValue] = useState(() => { const d = booking.tentative_expires_at ? new Date(booking.tentative_expires_at) : new Date(Date.now() + 3 * 86400e3); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; });
+  const quick = [["+1 day", 1], ["+3 days", 3], ["+7 days", 7]] as const;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        {quick.map(([l, n]) => <button key={l} type="button" className="rounded-full border border-line-2 px-3 py-1 text-xs font-medium hover:bg-surface-2 cursor-pointer" onClick={() => { const x = new Date(Date.now() + n * 86400e3); setValue(`${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}T${p(x.getHours())}:${p(x.getMinutes())}`); }}>{l}</button>)}
+      </div>
+      <Field label="Hold until" required><Input type="datetime-local" value={value} onChange={(e) => setValue(e.target.value)} required /></Field>
+      <div className="flex justify-end"><Button disabled={pending} onClick={() => start(async () => { const r = await extendHold(booking.id, value); if (r?.error) toast.error(r.error); else { toast.success("Hold updated"); onDone(); } })}>Save</Button></div>
+    </div>
   );
 }
 
@@ -96,8 +119,12 @@ function RescheduleForm({ booking, halls, onDone }: { booking: Booking; halls: H
   );
 }
 
-export function ChargeActions({ bookingId, charges, canDelete }: { bookingId: number; charges: BookingCharge[]; canDelete: boolean }) {
+export function ChargeActions({ bookingId, charges, canDelete, acRate = 2500, timeRate = 3000 }: { bookingId: number; charges: BookingCharge[]; canDelete: boolean; acRate?: number; timeRate?: number }) {
   const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState("time_extension");
+  const [hours, setHours] = useState("1");
+  const perHour = kind === "ac_extension" ? acRate : kind === "time_extension" ? timeRate : 0;
+  const preset = perHour ? perHour * (Number(hours) || 0) : undefined;
   const [state, action, pending] = useFormAction(addCharge.bind(null, bookingId), () => setOpen(false));
   return (
     <>
@@ -115,9 +142,12 @@ export function ChargeActions({ bookingId, charges, canDelete }: { bookingId: nu
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent title="Add charge" description="Overtime, cleaning, equipment, catering royalty…">
           <form action={action} className="space-y-3">
-            <Field label="Type"><Select name="kind" defaultValue="overtime">{Object.entries(LABELS.chargeKind).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
-            <Field label="Description"><Input name="description" placeholder="e.g. 2 hours overtime" /></Field>
-            <Field label="Amount (₹)" required><Input name="amount" type="number" min={0} required autoFocus /></Field>
+            <Field label="Type"><Select name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>{Object.entries(LABELS.chargeKind).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
+            {perHour > 0 && (
+              <Field label="Hours" hint={`${inr(perHour)} per hour as per rate card`}><Input type="number" min={0.5} step={0.5} inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value)} /></Field>
+            )}
+            <Field label="Description"><Input name="description" key={kind + hours} defaultValue={perHour ? `${hours} hr × ${inr(perHour)}` : ""} placeholder="e.g. extra chairs" /></Field>
+            <Field label="Amount (₹)" required><Input name="amount" key={"a" + kind + hours} type="number" min={0} inputMode="numeric" defaultValue={preset ?? ""} placeholder="0" required /></Field>
             {state?.error && <p className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>}
             <div className="flex justify-end"><Button type="submit" disabled={pending}>Add charge</Button></div>
           </form>
@@ -157,36 +187,15 @@ export function DueActions({ bookingId, canEdit, due }: { bookingId: number; can
   );
 }
 
-export function PaymentActions({ bookingId, canEdit, suggestedAmount, depositDue }: { bookingId: number; canEdit: boolean; suggestedAmount: number; depositDue: number }) {
+export function PaymentActions({ booking, canEdit, suggestedAmount, depositDue }: { booking: Booking; canEdit: boolean; suggestedAmount: number; depositDue: number }) {
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState("instalment");
-  const [state, action, pending] = useFormAction(addPayment.bind(null, bookingId), () => setOpen(false));
   if (!canEdit) return null;
-  const amount = kind === "deposit" ? depositDue : kind.includes("refund") ? 0 : suggestedAmount;
   return (
     <>
       <Button size="sm" onClick={() => setOpen(true)}><Plus /> Record payment</Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent title="Record payment" description="A receipt number is assigned automatically for money received.">
-          <form action={action} className="space-y-3">
-            <Field label="Type">
-              <Select name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>
-                {Object.entries(LABELS.paymentKind).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </Select>
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Amount (₹)" required><Input key={kind} name="amount" type="number" min={1} defaultValue={amount || ""} required autoFocus /></Field>
-              <Field label="Date" required><Input name="paid_on" type="date" defaultValue={todayISO()} required /></Field>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Mode"><Select name="mode" defaultValue="upi">{Object.entries(LABELS.paymentMode).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
-              <Field label="Cheque no. / UPI ref / bank"><Input name="reference" /></Field>
-            </div>
-            <Field label="Notes"><Input name="notes" /></Field>
-            {kind === "advance" && <p className="text-xs text-muted">Recording an advance confirms a tentative booking automatically.</p>}
-            {state?.error && <p className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>}
-            <div className="flex justify-end"><Button type="submit" disabled={pending}>Save payment</Button></div>
-          </form>
+          <PaymentForm targets={[{ id: booking.id, booking_no: booking.booking_no, customer_name: booking.customer_name, status: booking.status, balance: suggestedAmount, depositDue }]} initialId={booking.id} onDone={() => setOpen(false)} />
         </DialogContent>
       </Dialog>
     </>

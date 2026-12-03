@@ -29,7 +29,10 @@ function parseBooking(fd: FormData) {
   if (end_at <= start_at) return { error: "End time must be after start time." };
   return {
     data: {
-      hall_id: n(fd.get("hall_id")),
+      hall_id: n(fd.get("hall_id")) || 1,
+      rate_plan_id: opt(fd.get("rate_plan_id")) ? n(fd.get("rate_plan_id")) : null,
+      session: (str(fd.get("session")) || "custom") as "full_day" | "half_morning" | "half_evening" | "custom",
+      category: (opt(fd.get("category")) as "wedding" | "other" | null),
       customer_name: str(fd.get("customer_name")),
       mobile: str(fd.get("mobile")).replace(/\s+/g, ""),
       email: opt(fd.get("email")),
@@ -46,6 +49,7 @@ function parseBooking(fd: FormData) {
       notes: opt(fd.get("notes")),
       status: (str(fd.get("status")) || "tentative") as "tentative" | "confirmed" | "blocked",
       terms_accepted: fd.get("terms_accepted") === "on",
+      ...(str(fd.get("tentative_expires_at")) ? { tentative_expires_at: new Date(str(fd.get("tentative_expires_at"))).toISOString() } : {}),
     },
   };
 }
@@ -82,9 +86,10 @@ export async function setBookingStatus(id: number, status: "confirmed" | "tentat
   return { ok: true };
 }
 
-export async function extendHold(id: number, days: number): Promise<ActionState> {
+export async function extendHold(id: number, untilLocal: string): Promise<ActionState> {
+  if (!untilLocal) return { error: "Choose a date and time." };
   const { supabase } = await getSession();
-  const { error } = await supabase.from("bookings").update({ tentative_expires_at: new Date(Date.now() + days * 86400e3).toISOString() }).eq("id", id);
+  const { error } = await supabase.from("bookings").update({ tentative_expires_at: new Date(untilLocal).toISOString() }).eq("id", id);
   if (error) return { error: friendlyDbError(error.message) };
   revalidateAll(id);
   return { ok: true };

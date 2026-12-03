@@ -16,7 +16,7 @@ import { BookingStatusBadge } from "@/components/ui/status-badge";
 import { fmtRange } from "@/lib/format";
 
 export interface CalEvent {
-  id: number; title: string; start: string; end: string; hall_id: number; status: BookingStatus; booking_no: number; mobile: string; buffer: number;
+  id: number; title: string; start: string; end: string; hall_id: number; floor_ids: number[]; session: string; status: BookingStatus; booking_no: number; mobile: string; buffer: number;
 }
 type RBCEvent = Omit<CalEvent, "start" | "end"> & { start: Date; end: Date };
 
@@ -39,12 +39,12 @@ export function BookingCalendar({ events, halls, initialDate }: { events: CalEve
   }, [router]);
 
   const data = useMemo<RBCEvent[]>(
-    () => events.filter((e) => hallFilter === "all" || e.hall_id === hallFilter).map((e) => ({ ...e, start: new Date(e.start), end: new Date(e.end) })),
+    () => events.filter((e) => hallFilter === "all" || e.floor_ids.includes(hallFilter)).map((e) => ({ ...e, start: new Date(e.start), end: new Date(e.end) })),
     [events, hallFilter],
   );
 
   const eventPropGetter = useCallback((e: RBCEvent) => {
-    const hall = halls.find((h) => h.id === e.hall_id);
+    const hall = halls.find((h) => h.id === e.floor_ids[0]);
     const base = STATUS_COLORS[e.status];
     return { style: { backgroundColor: base, borderLeft: hallFilter === "all" && hall ? `4px solid ${hall.color}` : undefined, color: "#fff", opacity: e.status === "tentative" ? 0.9 : 1 } };
   }, [halls, hallFilter]);
@@ -82,7 +82,7 @@ export function BookingCalendar({ events, halls, initialDate }: { events: CalEve
           ))}
         </div>
         <div className="flex gap-1 rounded-md bg-surface-2 p-1 text-sm">
-          <button type="button" onClick={() => setHallFilter("all")} className={`rounded px-2.5 py-1 cursor-pointer ${hallFilter === "all" ? "bg-surface font-medium shadow-sm" : "text-ink-2"}`}>All halls</button>
+          <button type="button" onClick={() => setHallFilter("all")} className={`rounded px-2.5 py-1 cursor-pointer ${hallFilter === "all" ? "bg-surface font-medium shadow-sm" : "text-ink-2"}`}>All floors</button>
           {halls.map((h) => (
             <button key={h.id} type="button" onClick={() => setHallFilter(h.id)} className={`flex items-center gap-1.5 rounded px-2.5 py-1 cursor-pointer ${hallFilter === h.id ? "bg-surface font-medium shadow-sm" : "text-ink-2"}`}>
               <span className="inline-block size-2.5 rounded-full" style={{ background: h.color }} />{h.name}
@@ -120,7 +120,7 @@ export function BookingCalendar({ events, halls, initialDate }: { events: CalEve
             <div className="space-y-2 text-sm">
               <div className="flex items-center justify-between"><span className="text-base font-semibold">{selected.title}</span><BookingStatusBadge status={selected.status} /></div>
               <div>{fmtRange(selected.start.toISOString(), selected.end.toISOString())}</div>
-              <div className="text-muted">{halls.find((h) => h.id === selected.hall_id)?.name} · buffer {selected.buffer} min · <a className="text-accent" href={`tel:${selected.mobile}`}>{selected.mobile}</a></div>
+              <div className="text-muted">{selected.floor_ids.map((id) => halls.find((h) => h.id === id)?.name).filter(Boolean).join(" + ")} · {selected.session.replace("_", " ")} · buffer {selected.buffer} min · <a className="text-accent" href={`tel:${selected.mobile}`}>{selected.mobile}</a></div>
               <div className="pt-2"><Button asChild><Link href={`/bookings/${selected.id}`}>Open booking</Link></Button></div>
             </div>
           </DialogContent>

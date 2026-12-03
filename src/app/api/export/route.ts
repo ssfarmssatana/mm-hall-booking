@@ -27,7 +27,7 @@ export async function GET(request: Request) {
 
   if (type === "bookings") {
     let q = supabase.from("bookings").select("*, halls(name)").gte("booking_date", from).lte("booking_date", to).order("booking_no");
-    if (hall) q = q.eq("hall_id", Number(hall));
+    if (hall) q = q.contains("floor_ids", [Number(hall)]);
     const { data } = await q;
     const ids = (data ?? []).map((b) => b.id);
     const { data: fin } = ids.length ? await supabase.from("booking_financials").select("*").in("booking_id", ids) : { data: [] };
@@ -39,7 +39,7 @@ export async function GET(request: Request) {
     columns = ["booking_no", "booking_date", "status", "customer_name", "mobile", "address", "member_no", "programme_type", "hall", "start_at", "end_at", "expected_guests", "hall_charges", "extra_charges", "member_discount", "taxable_amount", "gst_rate", "gst_amount", "total_payable", "paid", "balance", "deposit_amount", "deposit_received", "deposit_refunded", "cancellation_reason", "cancellation_charge", "notes"];
   } else if (type === "payments") {
     let q = supabase.from("payments").select("*, bookings!inner(booking_no, customer_name, hall_id)").gte("paid_on", from).lte("paid_on", to).order("paid_on").order("id");
-    if (hall) q = q.eq("bookings.hall_id", Number(hall));
+    if (hall) q = q.filter("bookings.floor_ids", "cs", `{${Number(hall)}}`);
     const { data } = await q;
     rows = (data ?? []).map((p) => ({ ...p, booking_no: (p.bookings as { booking_no: number }).booking_no, customer_name: (p.bookings as { customer_name: string }).customer_name }));
     columns = ["receipt_no", "paid_on", "booking_no", "customer_name", "kind", "amount", "mode", "reference", "notes"];

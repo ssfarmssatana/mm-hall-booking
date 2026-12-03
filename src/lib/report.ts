@@ -27,7 +27,7 @@ export async function loadReport(supabase: SupabaseClient, halls: Hall[], from: 
     supabase.rpc("monthly_report", { p_from: from, p_to: to, p_hall: hallNum }),
     supabase.from("enquiries").select("lost_reason").eq("status", "lost").gte("created_at", from).lte("created_at", to + "T23:59:59"),
     supabase.from("enquiries").select("source,status,programme_type").gte("created_at", from).lte("created_at", to + "T23:59:59"),
-    supabase.from("bookings").select("id,hall_id").eq("status", "confirmed").gte(dateCol, from).lte(dateCol, toBound),
+    supabase.from("bookings").select("id,hall_id,floor_ids").eq("status", "confirmed").gte(dateCol, from).lte(dateCol, toBound),
     supabase.from("payments").select("mode,amount,kind").in("kind", ["advance", "instalment"]).gte("paid_on", from).lte("paid_on", to),
   ]);
 
@@ -46,7 +46,7 @@ export async function loadReport(supabase: SupabaseClient, halls: Hall[], from: 
     for (const f of fin ?? []) amounts.set(f.booking_id, Number(f.total_payable));
   }
   const hallShare = halls.map((h) => {
-    const mine = (bk.data ?? []).filter((b) => b.hall_id === h.id);
+    const mine = (bk.data ?? []).filter((b) => ((b.floor_ids as number[] | null)?.length ? (b.floor_ids as number[]) : [b.hall_id]).includes(h.id));
     return { name: h.name, value: mine.length, amount: mine.reduce((s, b) => s + (amounts.get(b.id) ?? 0), 0) };
   });
 

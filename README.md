@@ -25,7 +25,7 @@ change · In-app notifications · Manual + nightly backups with restore.
 
 ## 1. Database (Supabase)
 1. Supabase → **SQL Editor** → paste and run, in order:
-   `supabase/migrations/0001_schema.sql`, then `0002_seed.sql`, then `0004_reports.sql`
+   `supabase/migrations/0001_schema.sql`, then `0002_seed.sql`, `0004_reports.sql`, `0005_rate_card.sql`
    (edit hall names / rates / last register numbers in `0002_seed.sql` first if you know them).
 2. **Authentication → Users → Add user → Create new user**: admin's email + password, *Auto Confirm User* ON.
 3. Put that email into `supabase/migrations/0003_make_admin.sql` and run it.

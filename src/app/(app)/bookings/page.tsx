@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { getHalls, getSession } from "@/lib/data";
 import { fmtDate, fmtRange, inr } from "@/lib/format";
-import type { BookingFinancials } from "@/lib/types";
+import { floorNames, LABELS, type BookingFinancials } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
@@ -58,7 +58,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
       </div>
       <div className="rounded-lg border border-line bg-surface">
         <Table>
-          <THead><TR><TH>No.</TH><TH>Customer</TH><TH>Event</TH><TH className="hidden md:table-cell">Hall</TH><TH className="num hidden text-right sm:table-cell">Total</TH><TH className="num text-right">Balance</TH><TH>Status</TH></TR></THead>
+          <THead><TR><TH>No.</TH><TH>Customer</TH><TH>Event</TH><TH className="hidden md:table-cell">Floors · session</TH><TH className="num hidden text-right sm:table-cell">Total</TH><TH className="num text-right">Balance</TH><TH>Status</TH></TR></THead>
           <TBody>
             {!rows?.length && <TR><TD colSpan={7} className="py-10 text-center text-muted">No bookings in this view.</TD></TR>}
             {rows?.map((b) => {
@@ -68,7 +68,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
                   <TD className="num text-muted">{b.booking_no}<div className="text-[11px]">{fmtDate(b.booking_date, "dd/MM/yy")}</div></TD>
                   <TD><Link href={`/bookings/${b.id}`} className="font-medium hover:text-accent">{b.customer_name}</Link><div className="text-xs text-muted">{b.programme_type || "—"} · {b.mobile}</div></TD>
                   <TD className="text-[13px]">{fmtRange(b.start_at, b.end_at)}</TD>
-                  <TD className="hidden md:table-cell">{hallName(b.hall_id)}</TD>
+                  <TD className="hidden md:table-cell">{floorNames(halls, b.floor_ids?.length ? b.floor_ids : [b.hall_id]) || hallName(b.hall_id)}<div className="text-xs text-muted">{LABELS.sessionShort[(b.session ?? "custom") as keyof typeof LABELS.sessionShort]}</div></TD>
                   <TD className="num hidden text-right sm:table-cell">{inr(f?.total_payable)}</TD>
                   <TD className={`num text-right ${f && f.balance > 0 ? "font-semibold text-danger" : "text-ok"}`}>{f ? (f.balance > 0 ? inr(f.balance) : "Paid") : "—"}</TD>
                   <TD><BookingStatusBadge status={b.status} /></TD>
