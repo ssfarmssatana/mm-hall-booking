@@ -91,7 +91,7 @@ export const getNotifications = cache(async (): Promise<Notification[]> => {
   }
   for (const b of exp.data ?? []) {
     const expired = new Date(b.tentative_expires_at!) < new Date();
-    out.push({ kind: "expiry", level: expired ? "danger" : "warn", title: `${expired ? "Hold expired" : "Hold expiring"}: ${b.customer_name}`, detail: `Booking #${b.booking_no} · confirm or release`, href: `/bookings/${b.id}` });
+    out.push({ kind: "expiry", level: expired ? "danger" : "warn", title: `${expired ? "Block expired" : "Block expiring"}: ${b.customer_name}`, detail: `Booking #${b.booking_no} · collect payment, extend or release`, href: `/bookings/${b.id}` });
   }
   for (const b of upcoming.data ?? []) {
     const bal = balances.get(b.id) ?? 0;

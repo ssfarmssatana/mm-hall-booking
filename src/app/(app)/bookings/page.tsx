@@ -13,8 +13,8 @@ export const metadata = { title: "Bookings" };
 
 const TABS = [
   { key: "upcoming", label: "Upcoming" },
-  { key: "tentative", label: "Tentative" },
-  { key: "confirmed", label: "Confirmed" },
+  { key: "tentative", label: "Blocked" },
+  { key: "confirmed", label: "Confirmed (paid)" },
   { key: "past", label: "Past" },
   { key: "cancelled", label: "Cancelled" },
   { key: "all", label: "All" },

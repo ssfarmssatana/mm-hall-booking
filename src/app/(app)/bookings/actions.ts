@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { getSession, can } from "@/lib/data";
 import { toISO, todayISO } from "@/lib/format";
 import { friendlyDbError } from "@/lib/errors";
+import { slabMax } from "@/lib/types";
 import type { ActionState } from "../enquiries/actions";
 
 const str = (v: FormDataEntryValue | null) => (v == null ? "" : String(v).trim());
@@ -33,13 +34,15 @@ function parseBooking(fd: FormData) {
       rate_plan_id: opt(fd.get("rate_plan_id")) ? n(fd.get("rate_plan_id")) : null,
       session: (str(fd.get("session")) || "custom") as "full_day" | "half_morning" | "half_evening" | "custom",
       category: (opt(fd.get("category")) as "wedding" | "other" | null),
+      guest_slab: opt(fd.get("guest_slab")),
+      attended_by: opt(fd.get("attended_by")),
       customer_name: str(fd.get("customer_name")),
       mobile: str(fd.get("mobile")).replace(/\s+/g, ""),
       email: opt(fd.get("email")),
       address: opt(fd.get("address")),
       member_no: opt(fd.get("member_no")),
       programme_type: opt(fd.get("programme_type")),
-      expected_guests: opt(fd.get("expected_guests")) ? n(fd.get("expected_guests")) : null,
+      expected_guests: slabMax(opt(fd.get("guest_slab"))),
       start_at, end_at,
       booking_date: str(fd.get("booking_date")) || todayISO(),
       hall_charges: n(fd.get("hall_charges")),
@@ -167,11 +170,7 @@ export async function addPayment(id: number, _p: ActionState, fd: FormData): Pro
       if (left >= Number(d.amount)) { await supabase.from("payment_dues").update({ settled: true }).eq("id", d.id); left -= Number(d.amount); }
       else break;
     }
-    // Auto-confirm a tentative booking when an advance is received
-    if (kind === "advance") {
-      const { data: b } = await supabase.from("bookings").select("status").eq("id", id).single();
-      if (b?.status === "tentative") await supabase.from("bookings").update({ status: "confirmed" }).eq("id", id);
-    }
+    // The database confirms the booking automatically once the balance reaches zero.
   }
   revalidateAll(id);
   return { ok: true };

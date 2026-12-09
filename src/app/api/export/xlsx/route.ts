@@ -112,21 +112,21 @@ export async function GET(request: Request) {
     const { data: fin } = ids.length ? await supabase.from("booking_financials").select("*").in("booking_id", ids) : { data: [] };
     const fmap = new Map((fin ?? []).map((f) => [f.booking_id, f]));
     const ws = wb.addWorksheet("Bookings");
-    title(ws, "Booking register", 18);
-    const cols = ["No.", "Booking date", "Status", "Customer", "Mobile", "Programme", "Floors", "Event start", "Event end", "Guests", "Hall charges", "Extra charges", "Member discount", "GST", "Total payable", "Received", "Balance", "Deposit held"];
+    title(ws, "Booking register", 19);
+    const cols = ["No.", "Booking date", "Status", "Customer", "Mobile", "Programme", "Floors", "Event start", "Event end", "Guests", "Attended by", "Hall charges", "Extra charges", "Member discount", "GST", "Total payable", "Received", "Balance", "Deposit held"];
     header(ws, 4, cols);
-    widths(ws, [7, 12, 11, 28, 13, 20, 22, 18, 18, 8, 13, 13, 14, 12, 14, 13, 13, 13]);
+    widths(ws, [7, 12, 11, 28, 13, 24, 22, 18, 18, 10, 12, 13, 13, 14, 12, 14, 13, 13, 13]);
     (data ?? []).forEach((b, i) => {
       const f = fmap.get(b.id) ?? {};
       const row = ws.getRow(5 + i);
-      row.values = [b.booking_no, new Date(b.booking_date), b.status, b.customer_name, b.mobile, b.programme_type, ((b.floor_ids as number[] | null)?.length ? (b.floor_ids as number[]) : [b.hall_id]).map((id) => halls.find((h) => h.id === id)?.name).join(" + "), new Date(b.start_at), new Date(b.end_at), b.expected_guests, Number(b.hall_charges), Number(f.extra_charges ?? 0), Number(b.member_discount), Number(f.gst_amount ?? 0), Number(f.total_payable ?? 0), Number(f.paid ?? 0), Number(f.balance ?? 0), Number(f.deposit_held ?? 0)];
+      row.values = [b.booking_no, new Date(b.booking_date), b.status === "tentative" ? "blocked" : b.status === "blocked" ? "mandal use" : b.status, b.customer_name, b.mobile, [b.category === "wedding" ? "Marriage/Munj" : b.category === "other" ? "Other" : null, b.programme_type].filter(Boolean).join(" · "), ((b.floor_ids as number[] | null)?.length ? (b.floor_ids as number[]) : [b.hall_id]).map((id) => halls.find((h) => h.id === id)?.name).join(" + "), new Date(b.start_at), new Date(b.end_at), b.guest_slab ?? b.expected_guests, b.attended_by, Number(b.hall_charges), Number(f.extra_charges ?? 0), Number(b.member_discount), Number(f.gst_amount ?? 0), Number(f.total_payable ?? 0), Number(f.paid ?? 0), Number(f.balance ?? 0), Number(f.deposit_held ?? 0)];
       row.getCell(2).numFmt = "dd-mmm-yyyy"; row.getCell(8).numFmt = "dd-mmm-yyyy hh:mm"; row.getCell(9).numFmt = "dd-mmm-yyyy hh:mm";
-      [11, 12, 13, 14, 15, 16, 17, 18].forEach((c) => (row.getCell(c).numFmt = INR));
+      [12, 13, 14, 15, 16, 17, 18, 19].forEach((c) => (row.getCell(c).numFmt = INR));
       if (b.status === "cancelled") row.font = { color: { argb: "FF999999" }, strike: false };
     });
     const t = 5 + (data?.length ?? 0);
     const tr = ws.getRow(t); tr.getCell(4).value = "Total"; tr.font = { bold: true };
-    [11, 12, 13, 14, 15, 16, 17, 18].forEach((c) => { const L = ws.getColumn(c).letter; tr.getCell(c).value = { formula: `SUM(${L}5:${L}${t - 1})` }; tr.getCell(c).numFmt = INR; });
+    [12, 13, 14, 15, 16, 17, 18, 19].forEach((c) => { const L = ws.getColumn(c).letter; tr.getCell(c).value = { formula: `SUM(${L}5:${L}${t - 1})` }; tr.getCell(c).numFmt = INR; });
   }
 
   // ---- Payments
@@ -156,13 +156,13 @@ export async function GET(request: Request) {
     if (hall) q = q.eq("preferred_hall_id", Number(hall));
     const { data } = await q;
     const ws = wb.addWorksheet("Enquiries");
-    title(ws, "Enquiry register", 13);
-    header(ws, 4, ["No.", "Received", "Customer", "Mobile", "Programme", "Preferred hall", "Event date", "Guests", "Quoted", "Source", "Status", "Lost reason", "Next follow-up"]);
-    widths(ws, [7, 12, 28, 13, 20, 22, 12, 8, 12, 11, 11, 22, 14]);
+    title(ws, "Enquiry register", 14);
+    header(ws, 4, ["No.", "Received", "Customer", "Mobile", "Programme", "Preferred floor", "Event date", "Guests", "Attended by", "Quoted", "Source", "Status", "Lost reason", "Next follow-up"]);
+    widths(ws, [7, 12, 28, 13, 24, 22, 12, 10, 12, 12, 11, 11, 22, 14]);
     (data ?? []).forEach((e, i) => {
       const row = ws.getRow(5 + i);
-      row.values = [e.enquiry_no, new Date(e.created_at), e.customer_name, e.mobile, e.programme_type, halls.find((h) => h.id === e.preferred_hall_id)?.name, e.event_date ? new Date(e.event_date) : null, e.expected_guests, e.quoted_amount ? Number(e.quoted_amount) : null, e.source, e.status, e.lost_reason, e.next_follow_up ? new Date(e.next_follow_up) : null];
-      row.getCell(2).numFmt = "dd-mmm-yyyy"; row.getCell(7).numFmt = "dd-mmm-yyyy"; row.getCell(9).numFmt = INR; row.getCell(13).numFmt = "dd-mmm-yyyy";
+      row.values = [e.enquiry_no, new Date(e.created_at), e.customer_name, e.mobile, [e.category === "wedding" ? "Marriage/Munj" : e.category === "other" ? "Other" : null, e.programme_type].filter(Boolean).join(" · "), halls.find((h) => h.id === e.preferred_hall_id)?.name, e.event_date ? new Date(e.event_date) : null, e.guest_slab ?? e.expected_guests, e.attended_by, e.quoted_amount ? Number(e.quoted_amount) : null, e.source, e.status, e.lost_reason, e.next_follow_up ? new Date(e.next_follow_up) : null];
+      row.getCell(2).numFmt = "dd-mmm-yyyy"; row.getCell(7).numFmt = "dd-mmm-yyyy"; row.getCell(10).numFmt = INR; row.getCell(14).numFmt = "dd-mmm-yyyy";
     });
   }
 

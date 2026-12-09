@@ -25,7 +25,7 @@ change · In-app notifications · Manual + nightly backups with restore.
 
 ## 1. Database (Supabase)
 1. Supabase → **SQL Editor** → paste and run, in order:
-   `supabase/migrations/0001_schema.sql`, then `0002_seed.sql`, `0004_reports.sql`, `0005_rate_card.sql`
+   `supabase/migrations/0001_schema.sql`, then `0002_seed.sql`, `0004_reports.sql`, `0005_rate_card.sql`, `0006_programme_flow.sql`
    (edit hall names / rates / last register numbers in `0002_seed.sql` first if you know them).
 2. **Authentication → Users → Add user → Create new user**: admin's email + password, *Auto Confirm User* ON.
 3. Put that email into `supabase/migrations/0003_make_admin.sql` and run it.
@@ -67,6 +67,9 @@ npm run dev                  # http://localhost:3000
   `admin` (+ users, halls, settings, backup/restore). Enforced in RLS policies and triggers, not just the UI.
 * Triggers write an `audit_log` row for every insert/update/delete on bookings, payments, charges, halls, settings.
 * The service-role key is used only inside server actions/routes for creating users and the backup job.
+
+## Customer messages
+Each booking has a private confirmation link (`/c/<token>`), readable without login. **Send to customer** on the booking page opens WhatsApp or SMS on the staff phone with the message and link pre-filled. Fully automatic sending needs a paid WhatsApp Business / SMS gateway and is deliberately not part of v1.
 
 ## Free-tier limits to keep in mind
 * Vercel Hobby: non-commercial use policy; 100 GB bandwidth; cron once/day. Pro ($20/mo) only if the Mandal

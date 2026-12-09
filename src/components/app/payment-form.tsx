@@ -64,7 +64,7 @@ export function PaymentForm({ targets, initialId, onDone }: { targets: PayTarget
         <Field label="Cheque no. / UPI ref / bank"><Input name="reference" /></Field>
       </div>
       <Field label="Notes"><Input name="notes" /></Field>
-      {kind === "advance" && target?.status === "tentative" && <p className="text-xs text-muted">Recording an advance confirms this tentative booking automatically.</p>}
+      {target?.status === "tentative" && (kind === "advance" || kind === "instalment") && <p className="text-xs text-muted">{Number(amount) >= balance && balance > 0 ? "This settles the balance – the booking becomes Confirmed." : "Booking stays Blocked until the full amount is received."}</p>}
       {state?.error && <p className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger">{state.error}</p>}
       <div className="flex justify-end"><Button type="submit" disabled={pending || !bookingId}>{pending ? "Saving…" : "Save payment"}</Button></div>
     </form>

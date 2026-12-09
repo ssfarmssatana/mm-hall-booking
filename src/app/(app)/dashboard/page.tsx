@@ -42,7 +42,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     { label: "Enquiries", value: s.enquiries_total ?? 0, sub: `${s.enquiries_open ?? 0} still open` },
     { label: "Converted", value: s.enquiries_converted ?? 0, sub: `${s.enquiries_lost ?? 0} lost` },
     { label: "Conversion", value: `${s.conversion_pct ?? 0}%`, sub: "converted ÷ enquiries", accent: true },
-    { label: "Confirmed booking value", value: inr(s.confirmed_value), sub: `${s.bookings_confirmed ?? 0} confirmed · ${s.bookings_tentative ?? 0} tentative` },
+    { label: "Confirmed booking value", value: inr(s.confirmed_value), sub: `${s.bookings_confirmed ?? 0} confirmed · ${s.bookings_tentative ?? 0} blocked` },
     { label: "Collections", value: inr(s.collections), sub: "payments received in period" },
     { label: "Outstanding", value: inr(s.outstanding), sub: "still payable", warn: Number(s.outstanding) > 0 },
     { label: "Deposits held", value: inr(s.deposits_held), sub: `${inr(s.deposits_refund_pending)} refund pending` },
@@ -117,9 +117,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>Tentative holds</CardTitle><Link href="/bookings?status=tentative" className="text-xs text-accent">All tentative</Link></CardHeader>
+          <CardHeader><CardTitle>Blocked dates (prospects – payment pending)</CardTitle><Link href="/bookings?status=tentative" className="text-xs text-accent">All blocked</Link></CardHeader>
           <CardContent className="p-0">
-            {!exp.data?.length && <p className="px-4 py-6 text-center text-sm text-muted">No tentative holds.</p>}
+            {!exp.data?.length && <p className="px-4 py-6 text-center text-sm text-muted">No blocked dates.</p>}
             <ul className="divide-y divide-line">
               {exp.data?.map((b) => {
                 const expired = b.tentative_expires_at && new Date(b.tentative_expires_at) < new Date();

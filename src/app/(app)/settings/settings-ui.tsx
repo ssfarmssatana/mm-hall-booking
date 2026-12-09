@@ -31,6 +31,7 @@ export function SettingsForm({ settings, counters }: { settings: Settings; count
           <Field label="Time extension (₹ per hour)"><Input name="time_extension_rate" type="number" defaultValue={s("time_extension_rate") || "3000"} /></Field>
           <Field label="Rate card effective from"><Input name="rate_card_effective" defaultValue={s("rate_card_effective")} /></Field>
           <Field label="Registration no."><Input name="registration_no" defaultValue={s("registration_no")} /></Field>
+          <Field label="Staff who attend customers" hint="Comma-separated; shown in the “Attended by” list on enquiries and bookings" className="sm:col-span-2"><Input name="attendants" defaultValue={Array.isArray(settings.attendants) ? (settings.attendants as string[]).join(", ") : "Manjusha, Gurunath, Janavhi"} /></Field>
           <Field label="Setup / cleaning buffer (minutes)" hint="Added before and after every booking when checking clashes"><Input name="buffer_minutes" type="number" defaultValue={s("buffer_minutes")} /></Field>
           <Field label="Tentative hold (days)" hint="Holds expire after this many days unless confirmed"><Input name="tentative_hold_days" type="number" defaultValue={s("tentative_hold_days")} /></Field>
           <Field label="Terms (English)" className="sm:col-span-2"><Textarea name="terms" rows={5} defaultValue={s("terms")} /></Field>

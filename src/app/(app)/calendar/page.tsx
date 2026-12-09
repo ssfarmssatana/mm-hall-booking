@@ -28,7 +28,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader title="Calendar" subtitle="Green confirmed · amber tentative · grey blocked. Filter by floor to see what is free; click a free day to start a booking.">
+      <PageHeader title="Calendar" subtitle="Green = confirmed (paid) · amber = blocked for a prospect · grey = Mandal use. Filter by floor to see what is free; click a free day to start a booking.">
         <Button asChild><Link href="/bookings/new"><Plus /> New booking</Link></Button>
       </PageHeader>
       <BookingCalendar events={events} halls={halls} initialDate={anchor.toISOString()} />

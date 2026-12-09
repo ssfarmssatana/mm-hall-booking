@@ -36,7 +36,7 @@ export async function GET(request: Request) {
       const f = fmap.get(b.id) ?? {};
       return { ...b, hall: (b.halls as { name: string } | null)?.name, ...Object.fromEntries(Object.entries(f).filter(([k]) => k !== "booking_id")) };
     });
-    columns = ["booking_no", "booking_date", "status", "customer_name", "mobile", "address", "member_no", "programme_type", "hall", "start_at", "end_at", "expected_guests", "hall_charges", "extra_charges", "member_discount", "taxable_amount", "gst_rate", "gst_amount", "total_payable", "paid", "balance", "deposit_amount", "deposit_received", "deposit_refunded", "cancellation_reason", "cancellation_charge", "notes"];
+    columns = ["booking_no", "booking_date", "status", "customer_name", "mobile", "address", "member_no", "category", "programme_type", "guest_slab", "attended_by", "hall", "start_at", "end_at", "expected_guests", "hall_charges", "extra_charges", "member_discount", "taxable_amount", "gst_rate", "gst_amount", "total_payable", "paid", "balance", "deposit_amount", "deposit_received", "deposit_refunded", "cancellation_reason", "cancellation_charge", "notes"];
   } else if (type === "payments") {
     let q = supabase.from("payments").select("*, bookings!inner(booking_no, customer_name, hall_id)").gte("paid_on", from).lte("paid_on", to).order("paid_on").order("id");
     if (hall) q = q.filter("bookings.floor_ids", "cs", `{${Number(hall)}}`);
@@ -48,7 +48,7 @@ export async function GET(request: Request) {
     if (hall) q = q.eq("preferred_hall_id", Number(hall));
     const { data } = await q;
     rows = (data ?? []).map((e) => ({ ...e, preferred_hall: (e.halls as { name: string } | null)?.name }));
-    columns = ["enquiry_no", "created_at", "customer_name", "mobile", "email", "programme_type", "preferred_hall", "event_date", "expected_guests", "quoted_amount", "source", "status", "lost_reason", "next_follow_up", "converted_booking_id", "notes"];
+    columns = ["enquiry_no", "created_at", "customer_name", "mobile", "email", "category", "programme_type", "guest_slab", "attended_by", "preferred_hall", "event_date", "expected_guests", "quoted_amount", "source", "status", "lost_reason", "next_follow_up", "converted_booking_id", "notes"];
   } else {
     return new NextResponse("Unknown export type", { status: 400 });
   }

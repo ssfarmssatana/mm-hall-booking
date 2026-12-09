@@ -15,6 +15,8 @@ export async function saveSettings(_p: ActionState, fd: FormData): Promise<Actio
     ...text.map((k) => ({ key: k, value: JSON.stringify(str(fd.get(k))) })),
     ...nums.map((k) => ({ key: k, value: JSON.stringify(Number(str(fd.get(k)) || 0)) })),
   ];
+  const attendants = str(fd.get("attendants")).split(",").map((x) => x.trim()).filter(Boolean);
+  rows.push({ key: "attendants", value: JSON.stringify(attendants) });
   for (const r of rows) {
     const { error } = await supabase.from("settings").upsert({ key: r.key, value: JSON.parse(r.value), updated_at: new Date().toISOString() });
     if (error) return { error: error.message };

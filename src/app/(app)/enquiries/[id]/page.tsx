@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getHalls, getProfiles, getRatePlans, getSession, getSettings } from "@/lib/data";
 import { fmtDate, fmtDateTime, inr, todayISO } from "@/lib/format";
-import { LABELS, type Enquiry, type EnquiryFollowup } from "@/lib/types";
+import { DEFAULT_ATTENDANTS, LABELS, type Enquiry, type EnquiryFollowup } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EnquiryStatusBadge } from "@/components/ui/status-badge";
@@ -26,10 +26,12 @@ export default async function EnquiryDetail({ params }: { params: Promise<{ id: 
     ["Mobile", <a key="m" href={`tel:${enq.mobile}`} className="text-accent">{enq.mobile}</a>],
     ["Email", enq.email || "—"],
     ["Address", enq.address || "—"],
-    ["Programme", enq.programme_type || "—"],
+    ["Programme type", enq.category ? LABELS.category[enq.category] : "—"],
+    ["Guests", enq.guest_slab ? `${enq.guest_slab}` : enq.expected_guests ?? "—"],
+    ["Details", enq.programme_type || "—"],
+    ["Attended by", enq.attended_by || "—"],
     ["Preferred hall", hall?.name ?? "Not decided"],
     ["Event date", `${fmtDate(enq.event_date)}${enq.start_time ? ` · ${enq.start_time.slice(0, 5)}–${enq.end_time?.slice(0, 5) ?? ""}` : ""}`],
-    ["Expected guests", enq.expected_guests ?? "—"],
     ["Quoted amount", enq.quoted_amount ? inr(enq.quoted_amount) : "—"],
     ["Source", LABELS.enquirySource[enq.source]],
     ["Handled by", who(enq.assigned_to)],
@@ -40,7 +42,7 @@ export default async function EnquiryDetail({ params }: { params: Promise<{ id: 
     <>
       <PageHeader title={enq.customer_name} subtitle={`Enquiry #${enq.enquiry_no}`}>
         <EnquiryStatusBadge status={enq.status} />
-        <EnquiryDetailActions enquiry={enq} halls={halls} plans={plans} profiles={profiles} gstRate={Number(settings.gst_rate ?? 18)} />
+        <EnquiryDetailActions enquiry={enq} halls={halls} plans={plans} profiles={profiles} gstRate={Number(settings.gst_rate ?? 18)} attendants={Array.isArray(settings.attendants) ? (settings.attendants as string[]) : DEFAULT_ATTENDANTS} />
       </PageHeader>
 
       {enq.status === "booked" && enq.converted_booking_id && (

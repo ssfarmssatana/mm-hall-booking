@@ -71,6 +71,9 @@ export interface Enquiry {
   converted_booking_id: number | null;
   rate_plan_id: number | null;
   session: BookingSession | null;
+  category: ProgrammeCategory | null;
+  guest_slab: string | null;
+  attended_by: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -120,6 +123,9 @@ export interface Booking {
   session: BookingSession;
   category: ProgrammeCategory | null;
   floor_ids: number[];
+  guest_slab: string | null;
+  attended_by: string | null;
+  public_token: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -202,18 +208,20 @@ export interface DashboardStats {
   bookings_cancelled: number;
 }
 
-export type Settings = Record<string, string | number>;
+export type Settings = Record<string, string | number | string[]>;
 
 export const LABELS = {
   enquiryStatus: { new: "New", follow_up: "Follow-up", booked: "Booked", lost: "Lost" } as Record<EnquiryStatus, string>,
   enquirySource: { phone: "Phone", walk_in: "Walk-in", whatsapp: "WhatsApp", website: "Website", referral: "Referral", other: "Other" } as Record<EnquirySource, string>,
-  bookingStatus: { tentative: "Tentative", confirmed: "Confirmed", cancelled: "Cancelled", blocked: "Blocked" } as Record<BookingStatus, string>,
+  // Office vocabulary: Enquiry = information · Blocked = prospect holding the date · Confirmed = full payment received
+  bookingStatus: { tentative: "Blocked", confirmed: "Confirmed", cancelled: "Cancelled", blocked: "Mandal use" } as Record<BookingStatus, string>,
+  bookingStatusLong: { tentative: "Blocked (prospect – date held, payment pending)", confirmed: "Confirmed (full payment received)", cancelled: "Cancelled", blocked: "Mandal use / maintenance" } as Record<BookingStatus, string>,
   paymentMode: { cash: "Cash", cheque: "Cheque", upi: "UPI", bank_transfer: "Bank transfer", card: "Card" } as Record<PaymentMode, string>,
   paymentKind: { advance: "Advance", instalment: "Instalment", deposit: "Security deposit", refund: "Refund", deposit_refund: "Deposit refund" } as Record<PaymentKind, string>,
   chargeKind: { overtime: "Overtime", ac_extension: "AC extension (per hour)", time_extension: "Time extension (per hour)", cleaning: "Cleaning", equipment: "Equipment", catering_royalty: "Catering royalty", other: "Other" } as Record<ChargeKind, string>,
   session: { full_day: "Full day (7 am – 7 pm)", half_morning: "Half day – morning (7 am – 2 pm)", half_evening: "Half day – evening (3:30 – 9:30 pm)", custom: "Custom timing" } as Record<BookingSession, string>,
   sessionShort: { full_day: "Full day", half_morning: "Half day (morning)", half_evening: "Half day (evening)", custom: "Custom" } as Record<BookingSession, string>,
-  category: { wedding: "Wedding / Munj (मंगलकार्य)", other: "Other programme (इतर कार्यक्रम)" } as Record<ProgrammeCategory, string>,
+  category: { wedding: "Marriage / Munj (लग्न / मुंज)", other: "Birthday / Engagement / Other (इतर कार्यक्रम)" } as Record<ProgrammeCategory, string>,
   role: { admin: "Administrator", accounts: "Accounts", staff: "Staff" } as Record<UserRole, string>,
 };
 
@@ -245,4 +253,17 @@ export function plansFor(plans: RatePlan[], category: ProgrammeCategory | null) 
 
 export function floorNames(halls: Hall[], ids: number[]) {
   return ids.map((id) => halls.find((h) => h.id === id)?.name ?? "").filter(Boolean).join(" + ");
+}
+
+export const GUEST_SLABS: Record<ProgrammeCategory, string[]> = {
+  other: ["0-50", "51-100", "101-250"],
+  wedding: ["250-450"],
+};
+export const DEFAULT_ATTENDANTS = ["Manjusha", "Gurunath", "Janavhi"];
+
+/** Upper bound of a slab like "51-100" → 100 (used for reporting). */
+export function slabMax(slab: string | null | undefined) {
+  if (!slab) return null;
+  const m = slab.match(/(\d+)\s*$/);
+  return m ? Number(m[1]) : null;
 }

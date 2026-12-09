@@ -3,13 +3,16 @@ import { notFound } from "next/navigation";
 import { Printer } from "lucide-react";
 import { getHalls, getProfiles, getRatePlans, getSession, getSettings, can } from "@/lib/data";
 import { fmtDate, fmtDateTime, fmtRange, inr, todayISO } from "@/lib/format";
-import { LABELS, floorNames, type AuditEntry, type Booking, type BookingCharge, type BookingFinancials, type Payment, type PaymentDue } from "@/lib/types";
+import { DEFAULT_ATTENDANTS, LABELS, floorNames, type AuditEntry, type Booking, type BookingCharge, type BookingFinancials, type Payment, type PaymentDue } from "@/lib/types";
 import { PageHeader } from "@/components/app/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BookingStatusBadge } from "@/components/ui/status-badge";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { BookingActions, ChargeActions, DueActions, PaymentActions } from "./actions-ui";
+import { SendConfirmation } from "@/components/app/send-confirmation";
+import { buildCustomerMessage } from "@/lib/customer-message";
+import { headers } from "next/headers";
 
 export default async function BookingDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -38,20 +41,32 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
     audit = (data ?? []) as AuditEntry[];
   }
 
-  const expired = booking.status === "tentative" && booking.tentative_expires_at && new Date(booking.tentative_expires_at) < new Date();
+  const h = await headers();
+  const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host") ?? ""}`;
+  const publicLink = booking.public_token ? `${origin}/c/${booking.public_token}` : "";
+  const floorsLabel = floorNames(halls, booking.floor_ids?.length ? booking.floor_ids : [booking.hall_id]) || hall?.name || "";
+  const message = buildCustomerMessage({
+    orgName: String(settings.org_name ?? "Maratha Mandal Mulund"), orgNameMr: String(settings.org_name_mr ?? ""), customerName: booking.customer_name, bookingNo: booking.booking_no,
+    when: fmtRange(booking.start_at, booking.end_at), hall: plan?.name ?? floorsLabel, session: LABELS.sessionShort[booking.session ?? "custom"], status: booking.status,
+    total: inr(fin?.total_payable), paid: inr(fin?.paid), balance: inr(Math.max(0, Number(fin?.balance ?? 0))), link: publicLink, phone: String(settings.org_phone ?? ""),
+  });
+  const now = new Date();
+  const expired = booking.status === "tentative" && booking.tentative_expires_at && new Date(booking.tentative_expires_at) < now;
+  const justCreated = booking.created_at && now.getTime() - new Date(booking.created_at).getTime() < 10 * 60e3;
 
   return (
     <>
       <PageHeader title={`${booking.customer_name}`} subtitle={`Booking #${booking.booking_no} · entered ${fmtDate(booking.booking_date)} by ${who(booking.created_by)}`}>
         <BookingStatusBadge status={booking.status} />
+        {publicLink && booking.status !== "cancelled" && <SendConfirmation mobile={booking.mobile} message={message} link={publicLink} prominent={!!justCreated} />}
         <Button asChild variant="secondary" size="sm"><Link href={`/print/${bid}?doc=confirmation`} target="_blank"><Printer /> Confirmation</Link></Button>
         <Button asChild variant="secondary" size="sm"><Link href={`/print/${bid}?doc=quotation`} target="_blank"><Printer /> Quotation</Link></Button>
-        <BookingActions booking={booking} halls={halls.filter((h) => h.active)} plans={plans.filter((p) => p.active)} gstRate={Number(settings.gst_rate ?? 18)} canAccounts={isAccounts} />
+        <BookingActions booking={booking} halls={halls.filter((h) => h.active)} plans={plans.filter((p) => p.active)} gstRate={Number(settings.gst_rate ?? 18)} canAccounts={isAccounts} isAdmin={profile.role === "admin"} balance={Number(fin?.balance ?? 0)} attendants={Array.isArray(settings.attendants) ? (settings.attendants as string[]) : DEFAULT_ATTENDANTS} />
       </PageHeader>
 
       {booking.status === "tentative" && (
         <div className={`mb-4 rounded-md border px-4 py-2 text-sm ${expired ? "border-danger/40 bg-danger-soft text-danger" : "border-warn/40 bg-warn-soft text-warn"}`}>
-          {expired ? "This tentative hold has expired. Confirm it (record the advance) or cancel it to free the slot." : `Tentative hold — expires ${fmtDateTime(booking.tentative_expires_at)}. Hall is blocked until then.`}
+          {expired ? "This block has expired. Record the payment to confirm, extend the block, or cancel it to free the date." : `Blocked for this prospect until ${fmtDateTime(booking.tentative_expires_at)}. It becomes Confirmed automatically when the full amount ${fin && fin.balance > 0 ? `(balance ${inr(fin.balance)}) ` : ""}is received.`}
         </div>
       )}
       {booking.status === "cancelled" && (
@@ -77,8 +92,10 @@ export default async function BookingDetail({ params }: { params: Promise<{ id: 
                 ["Session", LABELS.sessionShort[booking.session ?? "custom"]],
                 ["When", fmtRange(booking.start_at, booking.end_at)],
                 ["Buffer", `${booking.buffer_minutes} min before & after`],
-                ["Programme", booking.programme_type || "—"],
-                ["Guests", booking.expected_guests ?? "—"],
+                ["Programme type", booking.category ? LABELS.category[booking.category] : "—"],
+                ["Details", booking.programme_type || "—"],
+                ["Guests", booking.guest_slab ? `${booking.guest_slab} guests` : booking.expected_guests ?? "—"],
+                ["Attended by", booking.attended_by || "—"],
                 ["Mobile", <a key="m" href={`tel:${booking.mobile}`} className="text-accent">{booking.mobile}</a>],
                 ["Address", booking.address || "—"],
                 ["Member no.", booking.member_no || "Non-member"],

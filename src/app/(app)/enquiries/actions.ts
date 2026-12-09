@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getSession } from "@/lib/data";
 import { toISO, todayISO } from "@/lib/format";
 import { friendlyDbError } from "@/lib/errors";
+import { slabMax } from "@/lib/types";
 
 const str = (v: FormDataEntryValue | null) => (v == null ? "" : String(v).trim());
 const opt = (v: FormDataEntryValue | null) => (str(v) === "" ? null : str(v));
@@ -22,6 +23,9 @@ const enquirySchema = z.object({
   end_time: z.string().nullable(),
   programme_type: z.string().nullable(),
   expected_guests: z.number().nullable(),
+  category: z.enum(["wedding", "other"]).nullable(),
+  guest_slab: z.string().nullable(),
+  attended_by: z.string().nullable(),
   quoted_amount: z.number().nullable(),
   source: z.enum(["phone", "walk_in", "whatsapp", "website", "referral", "other"]),
   next_follow_up: z.string().nullable(),
@@ -40,7 +44,10 @@ function parseEnquiry(fd: FormData) {
     start_time: opt(fd.get("start_time")),
     end_time: opt(fd.get("end_time")),
     programme_type: opt(fd.get("programme_type")),
-    expected_guests: numOpt(fd.get("expected_guests")),
+    expected_guests: slabMax(opt(fd.get("guest_slab"))),
+    category: opt(fd.get("category")),
+    guest_slab: opt(fd.get("guest_slab")),
+    attended_by: opt(fd.get("attended_by")),
     quoted_amount: numOpt(fd.get("quoted_amount")),
     source: str(fd.get("source")) || "phone",
     next_follow_up: opt(fd.get("next_follow_up")),

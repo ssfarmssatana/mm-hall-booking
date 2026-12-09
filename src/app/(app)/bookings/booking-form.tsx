@@ -3,7 +3,7 @@
 import { useActionState, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
-import { PROGRAMME_TYPES, type Booking, type Hall, type RatePlan, type BookingSession } from "@/lib/types";
+import { GUEST_SLABS, LABELS, type Booking, type Hall, type RatePlan, type BookingSession } from "@/lib/types";
 import { inr, splitISO, todayISO } from "@/lib/format";
 import { PlanPicker, type PlanChoice } from "@/components/app/plan-picker";
 import { createBooking, updateBooking } from "./actions";
@@ -15,9 +15,9 @@ function toLocalInput(iso: string) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-export function BookingForm({ halls, plans, booking, gstRate, canDiscount, prefill, onDone, holdDays = 3 }: {
+export function BookingForm({ halls, plans, booking, gstRate, canDiscount, prefill, onDone, holdDays = 3, attendants = [] }: {
   halls: Hall[]; plans: RatePlan[]; booking?: Booking; gstRate: number; canDiscount: boolean;
-  prefill?: Partial<Booking> & { enquiry_id?: number }; onDone?: () => void; holdDays?: number;
+  prefill?: Partial<Booking> & { enquiry_id?: number }; onDone?: () => void; holdDays?: number; attendants?: string[];
 }) {
   const b = booking;
   const src = b ?? prefill;
@@ -42,6 +42,8 @@ export function BookingForm({ halls, plans, booking, gstRate, canDiscount, prefi
   const [startTime, setStartTime] = useState(start.time);
   const [endTime, setEndTime] = useState(end.time);
   const [multiDay, setMultiDay] = useState(start.date !== end.date && !!end.date);
+  const [attendedBy, setAttendedBy] = useState<string>(src?.attended_by && attendants.includes(src.attended_by) ? src.attended_by : src?.attended_by ? "__other" : "");
+  const slabs = choice.category ? GUEST_SLABS[choice.category] : [];
 
   const calc = useMemo(() => {
     const c = Number(charges) || 0, d = Number(discount) || 0, r = Number(rate) || 0;
@@ -67,10 +69,6 @@ export function BookingForm({ halls, plans, booking, gstRate, canDiscount, prefi
       <section className="rounded-lg border border-line bg-surface p-4">
         <h3 className="mb-3 text-sm font-semibold">Programme · कार्यक्रम</h3>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Programme type">
-            <Input name="programme_type" list="programme-types" defaultValue={src?.programme_type ?? ""} />
-            <datalist id="programme-types">{PROGRAMME_TYPES.map((p) => <option key={p} value={p} />)}</datalist>
-          </Field>
           <PlanPicker plans={plans} halls={halls} value={choice} onChange={(next, d) => {
             setChoice(next);
             if (d.rate != null) setCharges(String(d.rate));
@@ -86,19 +84,34 @@ export function BookingForm({ halls, plans, booking, gstRate, canDiscount, prefi
             <input type="checkbox" checked={multiDay} onChange={(e) => setMultiDay(e.target.checked)} /> Ends on a different day
           </label>
           {multiDay && <Field label="End date"><Input name="end_date" type="date" defaultValue={end.date || startDate} /></Field>}
-          <Field label="Expected guests"><Input name="expected_guests" type="number" min={0} defaultValue={src?.expected_guests ?? ""} /></Field>
+          <Field label="Number of guests · उपस्थिती" required hint={!choice.category ? "Choose the programme type first" : undefined}>
+            <Select name="guest_slab" key={choice.category} defaultValue={src?.guest_slab ?? (slabs.length === 1 ? slabs[0] : "")} required disabled={!choice.category}>
+              <option value="">Choose…</option>
+              {slabs.map((g) => <option key={g} value={g}>{g} guests</option>)}
+            </Select>
+          </Field>
+          <Field label="Programme details (optional)" hint="e.g. Reception, 1st birthday, Satyanarayan pooja">
+            <Input name="programme_type" defaultValue={src?.programme_type ?? ""} />
+          </Field>
+          <Field label="Attended by · ग्राहकाशी बोलणारे" required>
+            <Select value={attendedBy} onChange={(e) => setAttendedBy(e.target.value)} required>
+              <option value="">Choose…</option>
+              {attendants.map((a) => <option key={a} value={a}>{a}</option>)}
+              <option value="__other">Other</option>
+            </Select>
+            {attendedBy === "__other" ? <Input name="attended_by" className="mt-2" placeholder="Name" defaultValue={src?.attended_by && !attendants.includes(src.attended_by) ? src.attended_by : ""} required /> : <input type="hidden" name="attended_by" value={attendedBy} />}
+          </Field>
           <Field label="Booking date (register entry)"><Input name="booking_date" type="date" defaultValue={b?.booking_date ?? todayISO()} /></Field>
           {!b && (
             <Field label="Status">
               <Select name="status" value={status} onChange={(e) => setStatus(e.target.value)}>
-                <option value="tentative">Tentative hold</option>
-                <option value="confirmed">Confirmed</option>
-                <option value="blocked">Blocked (maintenance / Mandal use)</option>
+                <option value="tentative">{LABELS.bookingStatusLong.tentative}</option>
+                <option value="blocked">{LABELS.bookingStatusLong.blocked}</option>
               </Select>
             </Field>
           )}
           {status === "tentative" && (
-            <Field label="Hold until (then the slot is released)" hint="Set per booking – e.g. the date the customer promised to confirm">
+            <Field label="Block the date until" hint="The date stays blocked for this prospect till then. It becomes Confirmed automatically when full payment is recorded.">
               <Input name="tentative_expires_at" type="datetime-local" defaultValue={holdDefault} />
             </Field>
           )}

@@ -22,7 +22,7 @@ function useFormAction(fn: (p: ActionState, fd: FormData) => Promise<ActionState
   }, null);
 }
 
-export function BookingActions({ booking, halls, plans, gstRate, canAccounts }: { booking: Booking; halls: Hall[]; plans: RatePlan[]; gstRate: number; canAccounts: boolean }) {
+export function BookingActions({ booking, halls, plans, gstRate, canAccounts, isAdmin, balance, attendants }: { booking: Booking; halls: Hall[]; plans: RatePlan[]; gstRate: number; canAccounts: boolean; isAdmin: boolean; balance: number; attendants: string[] }) {
   const [edit, setEdit] = useState(false);
   const [cancel, setCancel] = useState(false);
   const [resch, setResch] = useState(false);
@@ -33,24 +33,27 @@ export function BookingActions({ booking, halls, plans, gstRate, canAccounts }: 
 
   return (
     <>
-      {booking.status === "tentative" && (
-        <Button variant="ok" size="sm" disabled={pending} onClick={() => run(() => setBookingStatus(booking.id, "confirmed"))}><CheckCircle2 /> Confirm</Button>
+      {booking.status === "tentative" && (balance <= 0 || isAdmin) && (
+        <Button variant="ok" size="sm" disabled={pending} title={balance > 0 ? "Admin override – balance still pending" : "Full payment received"} onClick={() => run(() => setBookingStatus(booking.id, "confirmed"))}><CheckCircle2 /> Confirm</Button>
+      )}
+      {booking.status === "tentative" && balance > 0 && !isAdmin && (
+        <span className="text-xs text-muted">Confirm = full payment · balance {inr(balance)}</span>
       )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="secondary" size="icon" aria-label="More"><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {live && <DropdownMenuItem onSelect={() => setEdit(true)}><Pencil /> Edit booking</DropdownMenuItem>}
           {live && <DropdownMenuItem onSelect={() => setResch(true)}><CalendarClock /> Reschedule</DropdownMenuItem>}
-          {booking.status === "tentative" && <DropdownMenuItem onSelect={() => setHold(true)}><Clock /> Change hold expiry</DropdownMenuItem>}
-          {booking.status === "confirmed" && canAccounts && <DropdownMenuItem onSelect={() => run(() => setBookingStatus(booking.id, "tentative"))}><Clock /> Revert to tentative</DropdownMenuItem>}
+          {booking.status === "tentative" && <DropdownMenuItem onSelect={() => setHold(true)}><Clock /> Change block-until date</DropdownMenuItem>}
+          {booking.status === "confirmed" && canAccounts && <DropdownMenuItem onSelect={() => run(() => setBookingStatus(booking.id, "tentative"))}><Clock /> Revert to Blocked</DropdownMenuItem>}
           {live && canAccounts && <><DropdownMenuSeparator /><DropdownMenuItem className="text-danger" onSelect={() => setCancel(true)}><XCircle /> Cancel booking</DropdownMenuItem></>}
-          {!live && canAccounts && <DropdownMenuItem onSelect={() => run(() => setBookingStatus(booking.id, "tentative"))}>Restore as tentative</DropdownMenuItem>}
+          {!live && canAccounts && <DropdownMenuItem onSelect={() => run(() => setBookingStatus(booking.id, "tentative"))}>Restore as Blocked</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>
 
       <Dialog open={edit} onOpenChange={setEdit}>
         <DialogContent title={`Edit booking #${booking.booking_no}`} className="max-w-3xl">
-          <BookingForm halls={halls} plans={plans} booking={booking} gstRate={gstRate} canDiscount={canAccounts} onDone={() => setEdit(false)} />
+          <BookingForm halls={halls} plans={plans} booking={booking} gstRate={gstRate} canDiscount={canAccounts} attendants={attendants} onDone={() => setEdit(false)} />
         </DialogContent>
       </Dialog>
       <Dialog open={cancel} onOpenChange={setCancel}>
@@ -59,7 +62,7 @@ export function BookingActions({ booking, halls, plans, gstRate, canAccounts }: 
         </DialogContent>
       </Dialog>
       <Dialog open={hold} onOpenChange={setHold}>
-        <DialogContent title="Hold until" description="The slot stays blocked until this date and time, then shows as expired.">
+        <DialogContent title="Block the date until" description="The date stays held for this prospect until then; after that it shows as expired.">
           <HoldForm booking={booking} onDone={() => setHold(false)} />
         </DialogContent>
       </Dialog>
@@ -82,7 +85,7 @@ function HoldForm({ booking, onDone }: { booking: Booking; onDone: () => void })
       <div className="flex flex-wrap gap-2">
         {quick.map(([l, n]) => <button key={l} type="button" className="rounded-full border border-line-2 px-3 py-1 text-xs font-medium hover:bg-surface-2 cursor-pointer" onClick={() => { const x = new Date(Date.now() + n * 86400e3); setValue(`${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())}T${p(x.getHours())}:${p(x.getMinutes())}`); }}>{l}</button>)}
       </div>
-      <Field label="Hold until" required><Input type="datetime-local" value={value} onChange={(e) => setValue(e.target.value)} required /></Field>
+      <Field label="Blocked until" required><Input type="datetime-local" value={value} onChange={(e) => setValue(e.target.value)} required /></Field>
       <div className="flex justify-end"><Button disabled={pending} onClick={() => start(async () => { const r = await extendHold(booking.id, value); if (r?.error) toast.error(r.error); else { toast.success("Hold updated"); onDone(); } })}>Save</Button></div>
     </div>
   );

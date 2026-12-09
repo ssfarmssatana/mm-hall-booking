@@ -26,7 +26,7 @@ export async function loadReport(supabase: SupabaseClient, halls: Hall[], from: 
     supabase.rpc("dashboard_stats", { p_from: from, p_to: to, p_hall: hallNum, p_basis: basis }),
     supabase.rpc("monthly_report", { p_from: from, p_to: to, p_hall: hallNum }),
     supabase.from("enquiries").select("lost_reason").eq("status", "lost").gte("created_at", from).lte("created_at", to + "T23:59:59"),
-    supabase.from("enquiries").select("source,status,programme_type").gte("created_at", from).lte("created_at", to + "T23:59:59"),
+    supabase.from("enquiries").select("source,status,programme_type,category").gte("created_at", from).lte("created_at", to + "T23:59:59"),
     supabase.from("bookings").select("id,hall_id,floor_ids").eq("status", "confirmed").gte(dateCol, from).lte(dateCol, toBound),
     supabase.from("payments").select("mode,amount,kind").in("kind", ["advance", "instalment"]).gte("paid_on", from).lte("paid_on", to),
   ]);
@@ -37,7 +37,7 @@ export async function loadReport(supabase: SupabaseClient, halls: Hall[], from: 
   const srcMap = new Map<string, { total: number; booked: number }>();
   for (const e of enq.data ?? []) { const s = srcMap.get(e.source) ?? { total: 0, booked: 0 }; s.total++; if (e.status === "booked") s.booked++; srcMap.set(e.source, s); }
   const sources = [...srcMap].map(([k, v]) => ({ name: SOURCE[k] ?? k, ...v })).sort((a, b) => b.total - a.total);
-  const programmes = count((enq.data ?? []).map((r) => ({ k: r.programme_type || "Not specified" }))).slice(0, 8);
+  const programmes = count((enq.data ?? []).map((r) => ({ k: r.programme_type || (r.category === "wedding" ? "Marriage / Munj" : r.category === "other" ? "Birthday / Engagement / Other" : "Not specified") }))).slice(0, 8);
 
   const ids = (bk.data ?? []).map((b) => b.id);
   const amounts = new Map<number, number>();

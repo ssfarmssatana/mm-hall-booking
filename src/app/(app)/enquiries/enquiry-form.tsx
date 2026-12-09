@@ -1,12 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
-import { LABELS, PROGRAMME_TYPES, type Enquiry, type Hall, type Profile } from "@/lib/types";
+import { GUEST_SLABS, LABELS, type Enquiry, type Hall, type Profile, type ProgrammeCategory } from "@/lib/types";
 import { createEnquiry, updateEnquiry, type ActionState } from "./actions";
 
-export function EnquiryForm({ halls, profiles, enquiry, onDone }: { halls: Hall[]; profiles: Profile[]; enquiry?: Enquiry; onDone?: () => void }) {
+export function EnquiryForm({ halls, profiles, enquiry, onDone, attendants = [] }: { halls: Hall[]; profiles: Profile[]; enquiry?: Enquiry; onDone?: () => void; attendants?: string[] }) {
   const action = enquiry ? updateEnquiry.bind(null, enquiry.id) : createEnquiry;
   const [state, formAction, pending] = useActionState(async (p: ActionState, fd: FormData) => {
     const r = await action(p, fd);
@@ -14,6 +14,9 @@ export function EnquiryForm({ halls, profiles, enquiry, onDone }: { halls: Hall[
     return r;
   }, null);
   const e = enquiry;
+  const [category, setCategory] = useState<ProgrammeCategory | "">(e?.category ?? "");
+  const [attendedBy, setAttendedBy] = useState<string>(e?.attended_by && attendants.includes(e.attended_by) ? e.attended_by : e?.attended_by ? "__other" : "");
+  const slabs = category ? GUEST_SLABS[category] : [];
 
   return (
     <form action={formAction} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -27,22 +30,39 @@ export function EnquiryForm({ halls, profiles, enquiry, onDone }: { halls: Hall[
       </Field>
       <Field label="Address" className="sm:col-span-2"><Input name="address" defaultValue={e?.address ?? ""} /></Field>
 
-      <Field label="Programme type">
-        <Input name="programme_type" list="programme-types" defaultValue={e?.programme_type ?? ""} />
-        <datalist id="programme-types">{PROGRAMME_TYPES.map((p) => <option key={p} value={p} />)}</datalist>
+      <Field label="Programme type · कार्यक्रमाचा प्रकार" required>
+        <Select name="category" value={category} onChange={(ev) => setCategory(ev.target.value as ProgrammeCategory | "")} required>
+          <option value="">Choose…</option>
+          <option value="wedding">{LABELS.category.wedding}</option>
+          <option value="other">{LABELS.category.other}</option>
+        </Select>
       </Field>
-      <Field label="Preferred hall">
+      <Field label="Number of guests · उपस्थिती" required hint={!category ? "Choose the programme type first" : undefined}>
+        <Select name="guest_slab" key={category} defaultValue={e?.guest_slab ?? (slabs.length === 1 ? slabs[0] : "")} required disabled={!category}>
+          <option value="">Choose…</option>
+          {slabs.map((g) => <option key={g} value={g}>{g} guests</option>)}
+        </Select>
+      </Field>
+      <Field label="Programme details (optional)" hint="e.g. Reception, 1st birthday"><Input name="programme_type" defaultValue={e?.programme_type ?? ""} /></Field>
+      <Field label="Preferred floor">
         <Select name="preferred_hall_id" defaultValue={e?.preferred_hall_id ?? ""}>
           <option value="">Not decided</option>
           {halls.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
         </Select>
+      </Field>
+      <Field label="Attended by · ग्राहकाशी बोलणारे" required>
+        <Select value={attendedBy} onChange={(ev) => setAttendedBy(ev.target.value)} required>
+          <option value="">Choose…</option>
+          {attendants.map((a) => <option key={a} value={a}>{a}</option>)}
+          <option value="__other">Other</option>
+        </Select>
+        {attendedBy === "__other" ? <Input name="attended_by" className="mt-2" placeholder="Name" defaultValue={e?.attended_by && !attendants.includes(e.attended_by) ? e.attended_by : ""} required /> : <input type="hidden" name="attended_by" value={attendedBy} />}
       </Field>
       <Field label="Event date"><Input name="event_date" type="date" defaultValue={e?.event_date ?? ""} /></Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="From"><Input name="start_time" type="time" defaultValue={e?.start_time?.slice(0, 5) ?? ""} /></Field>
         <Field label="To"><Input name="end_time" type="time" defaultValue={e?.end_time?.slice(0, 5) ?? ""} /></Field>
       </div>
-      <Field label="Expected guests"><Input name="expected_guests" type="number" min={0} defaultValue={e?.expected_guests ?? ""} /></Field>
       <Field label="Quoted amount (₹)"><Input name="quoted_amount" type="number" min={0} step="1" defaultValue={e?.quoted_amount ?? ""} /></Field>
       <Field label="Next follow-up"><Input name="next_follow_up" type="date" defaultValue={e?.next_follow_up ?? ""} /></Field>
       <Field label="Handled by">

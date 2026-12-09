@@ -3,7 +3,7 @@ import { LABELS, type BookingStatus, type EnquiryStatus } from "@/lib/types";
 
 export function BookingStatusBadge({ status }: { status: BookingStatus }) {
   const v = status === "confirmed" ? "ok" : status === "tentative" ? "warn" : status === "cancelled" ? "danger" : "default";
-  return <Badge variant={v}>{LABELS.bookingStatus[status]}</Badge>;
+  return <Badge variant={v} title={LABELS.bookingStatusLong[status]}>{LABELS.bookingStatus[status]}</Badge>;
 }
 
 export function EnquiryStatusBadge({ status }: { status: EnquiryStatus }) {
